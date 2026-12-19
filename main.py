@@ -241,7 +241,8 @@ def load_models(model_a='yolo26v2.mlpackage', model_b='p2yolo12.mlpackage'):
 def detect(frame, model_a, model_b, smoke_id, conf=0.25):
     all_boxes, all_scores, all_classes, all_model_ids = [], [], [], []
     for model_id, (model, imgsz) in enumerate(((model_a, 640), (model_b, 416))):
-        for result in model.predict(source=frame, imgsz=imgsz, conf=conf, verbose=False):
+        # rect=False: square letterbox, the same input geometry as the fixed-size TensorRT engines
+        for result in model.predict(source=frame, imgsz=imgsz, conf=conf, verbose=False, rect=False):
             if result.boxes is not None and len(result.boxes) > 0:
                 b = result.boxes.xyxy.cpu().numpy()
                 all_boxes.extend(b)

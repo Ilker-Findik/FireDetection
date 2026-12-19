@@ -43,7 +43,7 @@ def real_cases(model_a, model_b, images, smoke_id, device):
         h, w = frame.shape[:2]
         per_model = []
         for model, size in ((model_a, 640), (model_b, 416)):
-            r = model.predict(frame, imgsz=size, conf=0.25, verbose=False, device=device)[0]
+            r = model.predict(frame, imgsz=size, conf=0.25, verbose=False, device=device, rect=False)[0]
             per_model.append((r.boxes.xyxy.cpu().numpy().astype(np.float32),
                               r.boxes.conf.cpu().numpy().astype(np.float32),
                               r.boxes.cls.cpu().numpy().astype(np.int32)))

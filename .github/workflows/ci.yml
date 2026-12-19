@@ -9,7 +9,7 @@ jobs:
     name: C++ fusion (BUILD_TRT=OFF)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Configure
         run: cmake -S cpp -B build -DBUILD_TRT=OFF -DCMAKE_BUILD_TYPE=Release
       - name: Build
@@ -21,8 +21,8 @@ jobs:
     name: Python byte-compile
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Compile every Python file
