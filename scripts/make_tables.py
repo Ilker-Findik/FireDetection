@@ -1,0 +1,212 @@
+"""Fill the README tables from the files in results/.
+
+Every table in README.md sits between <!-- table:NAME --> and <!-- /table:NAME -->. This script
+rebuilds each one from the JSON and CSV files in results/, so no number in a table is typed by hand.
+
+    python scripts/make_tables.py            # rewrite README.md
+    python scripts/make_tables.py --check    # exit 1 if README.md is out of date
+"""
+
+import argparse
+import csv
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+RES = ROOT / "results"
+
+
+def load(name):
+    return json.loads((RES / name).read_text())
+
+
+def table(header, rows):
+    out = ["| " + " | ".join(header) + " |", "|" + "|".join("---" for _ in header) + "|"]
+    out += ["| " + " | ".join(str(c) for c in r) + " |" for r in rows]
+    return "\n".join(out)
+
+
+def ms(v):
+    return f"{v:.3f}" if v < 0.1 else f"{v:.2f}"
+
+
+def pct(v):
+    return f"{100 * v:.2f}%"
+
+
+def latency():
+    py = load("bench_python.json")["stages_ms"]["end_to_end"]
+    rows = [["Python + PyTorch, FP32", "Ultralytics (CPU)", ms(py["median_ms"]), ms(py["p99_ms"]), "1.00x"]]
+    for prec, pre, label in (("fp32", "gpu", "CUDA kernel"), ("fp16", "gpu", "CUDA kernel"),
+                             ("fp32", "cpu", "OpenCV (CPU)"), ("fp16", "cpu", "OpenCV (CPU)")):
+        e = load(f"bench_cpp_{prec}_{pre}.json")["stages_ms"]["end_to_end"]
+        rows.append([f"C++ + TensorRT, {prec.upper()}", label, ms(e["median_ms"]), ms(e["p99_ms"]),
+                     f"{py['median_ms'] / e['median_ms']:.2f}x"])
+    return table(["Pipeline", "Preprocessing", "Median (ms)", "p99 (ms)", "Speed-up (median)"], rows)
+
+
+def cpp_stages():
+    runs = {p: load(f"bench_cpp_{p}_gpu.json")["stages_ms"] for p in ("fp32", "fp16")}
+    labels = [("upload", "Frame upload (pinned host to device)"), ("preprocess", "Letterbox, both sizes (CUDA)"),
+              ("infer_a", "Detector A, 640 px"), ("infer_b", "Detector B, 416 px"),
+              ("download", "Outputs to host"), ("postprocess", "Decode and NMS, both models (CPU)"),
+              ("fusion", "Fusion (CPU)"), ("end_to_end", "**End to end**"), ("decode", "Video decode (not in end to end)")]
+    rows = [[label] + [ms(runs[p][k][s]) for p in ("fp32", "fp16") for s in ("median_ms", "p99_ms")]
+            for k, label in labels]
+    return table(["Stage", "FP32 median", "FP32 p99", "FP16 median", "FP16 p99"], rows)
+
+
+def python_stages():
+    b = load("bench_python.json")["breakdown_ms"]
+    labels = [("a_preprocess", "Detector A preprocess"), ("a_inference", "Detector A inference"),
+              ("a_postprocess", "Detector A postprocess"), ("b_preprocess", "Detector B preprocess"),
+              ("b_inference", "Detector B inference"), ("b_postprocess", "Detector B postprocess"),
+              ("predict_other", "Rest of the two predict calls"), ("fusion", "Fusion")]
+    rows = [[label, ms(b[k]["median_ms"]), ms(b[k]["mean_ms"])] for k, label in labels]
+    e = load("bench_python.json")["stages_ms"]["end_to_end"]
+    rows.append(["**End to end**", ms(e["median_ms"]), ms(e["mean_ms"])])
+    return table(["Stage (Python)", "Median (ms)", "Mean (ms)"], rows)
+
+
+def preprocessing():
+    rows = []
+    for prec in ("fp32", "fp16"):
+        for pre, label in (("cpu", "OpenCV (CPU), then upload of both float tensors"),
+                           ("gpu", "Upload of the frame, then the CUDA kernel")):
+            s = load(f"bench_cpp_{prec}_{pre}.json")["stages_ms"]
+            rows.append([f"{prec.upper()} run", label, ms(s["preprocess"]["median_ms"]), ms(s["upload"]["median_ms"]),
+                         ms(s["preprocess"]["median_ms"] + s["upload"]["median_ms"]), ms(s["end_to_end"]["median_ms"])])
+    return table(["Run", "Path", "Preprocess median (ms)", "Upload median (ms)", "Sum (ms)", "End to end median (ms)"],
+                 rows)
+
+
+def trtexec():
+    rows = []
+    for name, e in load("trtexec.json")["engines"].items():
+        rows.append([name.replace(".engine", ""), e["precision"].upper(), ms(e["gpu_compute_ms"]["median"]),
+                     ms(e["gpu_compute_ms"]["p99"]), f"{e['engine_mb']:.1f} MB"])
+    return table(["Engine", "Precision", "GPU compute median (ms)", "p99 (ms)", "Size"], rows)
+
+
+def onnx():
+    rows = []
+    for m in load("onnx_check.json")["models"].values():
+        c = m["check"]
+        rows.append([m["file"], "x".join(map(str, m["inputs"]["images"])), "x".join(map(str, m["outputs"]["output0"])),
+                     m["opset"], f"{c['max_abs_diff_box_px']:.4f}", f"{c['max_abs_diff_score']:.1e}",
+                     f"{c['images_with_same_candidates_at_conf_0.25']}/{c['images']}"])
+    return table(["ONNX file", "Input", "Output", "Opset", "Max box diff (px)", "Max score diff",
+                  "Images with the same candidates"], rows)
+
+
+def preprocess_check():
+    d = load("preprocess_check.json")
+    rows = [[f"{s} px", f"{v['identical']}/{v['images']}", f"{v['values_differ']:,} of {v['values']:,}",
+             f"{v['max_abs_diff']:g}"] for s, v in d["by_input_size"].items()]
+    return table(["Input size", "Images with identical tensors", "Values that differ", "Max abs diff"], rows)
+
+
+def fidelity():
+    rows = []
+    for f, label in (("fidelity_video_cpp_fp32_vs_python.json", "C++ FP32 vs Python FP32"),
+                     ("fidelity_video_fp16_vs_fp32.json", "C++ FP16 vs C++ FP32"),
+                     ("fidelity_video_cpp_fp16_vs_python.json", "C++ FP16 vs Python FP32")):
+        d = load(f)
+        for stage, name in (("a", "detector A"), ("b", "detector B"), ("fused", "fused output")):
+            s = d["stages"][stage]
+            rows.append([label, name, s["reference_detections"], s["test_detections"], pct(s["matched_share"]),
+                         pct(s["changed_share"]), pct(s["identical_frame_share"])])
+    return table(["Comparison", "Stage", "Reference detections", "Test detections", "Matched", "Changed",
+                  "Identical frames"], rows)
+
+
+def prf_row(label, a):
+    return [label, f"{a['precision']:.4f}", f"{a['recall']:.4f}", f"{a['f1']:.4f}", a["tp"], a["fp"], a["fn"]]
+
+
+def cpp_test():
+    rows = [prf_row("Python + PyTorch, FP32", load("eval_test.json")["pipeline"]["fused"]["all"])]
+    for prec in ("fp32", "fp16", "int8"):
+        if (RES / f"eval_test_cpp_{prec}.json").exists():
+            rows.append(prf_row(f"C++ + TensorRT, {prec.upper()}",
+                                load(f"eval_test_cpp_{prec}.json")["pipeline"]["fused"]["all"]))
+    return table(["Fused output on the test split", "Precision", "Recall", "F1", "TP", "FP", "FN"], rows)
+
+
+def accuracy():
+    p = load("eval_test.json")["pipeline"]
+    labels = [("detector A", "Detector A (YOLO26n), 640 px"), ("detector B", "Detector B (YOLOv12n + P2), 416 px"),
+              ("fused", "**Fused A + B (the pipeline)**"), ("fused, no smoke filter", "Fused, without the smoke filter"),
+              ("detector B, 640 px", "Detector B, 640 px, alone"),
+              ("YOLOv12n baseline, 640 px", "YOLOv12n baseline, 640 px, alone")]
+    return table(["Configuration", "Precision", "Recall", "F1", "TP", "FP", "FN"],
+                 [prf_row(label, p[k]["all"]) for k, label in labels])
+
+
+def detectors():
+    d = load("eval_test.json")["detectors"]
+    rows = [[k, f"{v['precision']:.3f}", f"{v['recall']:.3f}", f"{v['mAP50']:.3f}", f"{v['mAP50-95']:.3f}"]
+            for k, v in d.items()]
+    return table(["Detector (Ultralytics val, test split)", "Precision", "Recall", "mAP50", "mAP50-95"], rows)
+
+
+def training():
+    rows = []
+    for run, label in (("detector_a", "Detector A, YOLO26n"), ("detector_b", "Detector B, YOLOv12n + P2"),
+                       ("baseline", "Baseline, YOLOv12n")):
+        recs = list(csv.DictReader(open(RES / "train" / run / "results.csv")))
+        best = max(recs, key=lambda r: float(r["metrics/mAP50-95(B)"]))
+        t = json.loads((RES / "train" / run / "train_time.json").read_text())
+        rows.append([label, t["epochs"], f"{t['wall_clock_s'] / 3600:.2f} h", int(float(best["epoch"])),
+                     f"{float(best['metrics/precision(B)']):.3f}", f"{float(best['metrics/recall(B)']):.3f}",
+                     f"{float(best['metrics/mAP50(B)']):.3f}", f"{float(best['metrics/mAP50-95(B)']):.3f}"])
+    return table(["Model", "Epochs", "Training time", "Best epoch", "Val precision", "Val recall", "Val mAP50",
+                  "Val mAP50-95"], rows)
+
+
+def sahi():
+    d = load("sahi_vs_p2.json")
+    rows = []
+    for c in d["configs"].values():
+        a, r, t = c["metrics"]["all"], c["recall_by_size"], c["time_per_image_1280x720"]
+        rows.append([c["label"], f"{a['precision']:.3f}", f"{a['recall']:.3f}", f"{a['f1']:.3f}",
+                     f"{r['small']['recall']:.3f}", f"{r['medium']['recall']:.3f}", f"{r['large']['recall']:.3f}",
+                     ms(t["median_ms"]), ms(t["p99_ms"])])
+    sizes = d["configs"][next(iter(d["configs"]))]["recall_by_size"]
+    head = [f"Recall {s} ({sizes[s]['total']} boxes)" for s in ("small", "medium", "large")]
+    return table(["Configuration", "Precision", "Recall", "F1", *head, "ms/image median (1280x720)", "p99"], rows)
+
+
+TABLES = {"latency": latency, "cpp_stages": cpp_stages, "python_stages": python_stages,
+          "preprocessing": preprocessing, "trtexec": trtexec, "onnx": onnx, "preprocess_check": preprocess_check,
+          "fidelity": fidelity, "cpp_test": cpp_test, "accuracy": accuracy, "detectors": detectors,
+          "training": training, "sahi": sahi}
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--readme", default=str(ROOT / "README.md"))
+    ap.add_argument("--check", action="store_true")
+    args = ap.parse_args()
+
+    text = Path(args.readme).read_text(encoding="utf-8")
+    new = text
+    for name in re.findall(r"<!-- table:(\w+) -->", text):
+        if name not in TABLES:
+            raise SystemExit(f"unknown table {name}")
+        pattern = re.compile(rf"(<!-- table:{name} -->\n).*?(\n<!-- /table:{name} -->)", re.S)
+        new = pattern.sub(lambda m: m.group(1) + TABLES[name]() + m.group(2), new)
+    if args.check:
+        if new != text:
+            print("README.md tables are out of date: run python scripts/make_tables.py")
+            sys.exit(1)
+        print("README.md tables are up to date")
+        return
+    Path(args.readme).write_text(new, encoding="utf-8", newline="\n")
+    print("updated", args.readme)
+
+
+if __name__ == "__main__":
+    main()
