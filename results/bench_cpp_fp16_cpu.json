@@ -1,5 +1,6 @@
 {
   "conf": 0.25,
+  "cuda_graph": false,
   "engines": {
     "a": {
       "file": "detector_a_640_fp16.engine",
@@ -25,57 +26,59 @@
   ],
   "frames_measured": 3218,
   "frames_total": 3268,
+  "graph_captures": 0,
   "pipeline": "cpp_tensorrt",
   "precision": "fp16",
   "preprocess": "cpu",
   "source": "fire03.mp4",
   "stages_ms": {
     "decode": {
-      "mean_ms": 1.1853039154754517,
-      "median_ms": 1.1689,
-      "p99_ms": 1.4601879999999998
+      "mean_ms": 1.2210485705407066,
+      "median_ms": 1.206,
+      "p99_ms": 1.5124449999999998
     },
     "download": {
-      "mean_ms": 0.08484184460551232,
-      "median_ms": 0.08204799890518188,
-      "p99_ms": 0.1203568000346422
+      "mean_ms": 0.09341535858018121,
+      "median_ms": 0.09144000336527824,
+      "p99_ms": 0.13148799538612366
     },
     "end_to_end": {
-      "mean_ms": 10.844698912367932,
-      "median_ms": 10.5805,
-      "p99_ms": 16.024787999999994
+      "mean_ms": 11.14369919204472,
+      "median_ms": 11.01305,
+      "p99_ms": 14.711822999999994
     },
     "fusion": {
-      "mean_ms": 0.004814636420136724,
-      "median_ms": 0.0046,
-      "p99_ms": 0.0086
+      "mean_ms": 0.005067650714729692,
+      "median_ms": 0.0047,
+      "p99_ms": 0.009582999999999993
     },
     "infer_a": {
-      "mean_ms": 3.3014503022467148,
-      "median_ms": 3.185248017311096,
-      "p99_ms": 7.973053693771358
+      "mean_ms": 3.3783648065190053,
+      "median_ms": 3.307935953140259,
+      "p99_ms": 4.5573588705062855
     },
     "infer_b": {
-      "mean_ms": 4.892158057691148,
-      "median_ms": 4.744735956192017,
-      "p99_ms": 7.451545596122739
+      "mean_ms": 5.036206268834505,
+      "median_ms": 4.960256099700928,
+      "p99_ms": 7.335352187156675
     },
     "postprocess": {
-      "mean_ms": 0.09237569919204469,
-      "median_ms": 0.0906,
-      "p99_ms": 0.13842199999999977
+      "mean_ms": 0.09177628962088254,
+      "median_ms": 0.0903,
+      "p99_ms": 0.1285579999999998
     },
     "preprocess": {
-      "mean_ms": 1.830086513362337,
-      "median_ms": 1.8022,
-      "p99_ms": 2.4136449999999994
+      "mean_ms": 1.8889472964574305,
+      "median_ms": 1.8629,
+      "p99_ms": 2.353325999999999
     },
     "upload": {
-      "mean_ms": 0.5668699769887812,
-      "median_ms": 0.5682400166988373,
-      "p99_ms": 0.5874825543165206
+      "mean_ms": 0.5630712744573246,
+      "median_ms": 0.5589759945869446,
+      "p99_ms": 0.6046665734052658
     }
   },
+  "streams": 1,
   "timing": "end_to_end: frame in host memory to fused detections in host memory, excluding decode, drawing and encoding; GPU stages from cudaEvents on one stream, CPU stages from steady_clock",
   "warmup": 50
 }

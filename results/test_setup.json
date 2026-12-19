@@ -22,7 +22,8 @@
     "ultralytics": "8.4.249",
     "opencv-python": "4.12.0.88",
     "onnx": "1.24.0",
-    "onnxruntime-gpu": "1.32.0"
+    "onnxruntime-gpu": "1.32.0",
+    "tensorrt": "10.16.1.11 (Python wheel, for the Ultralytics TensorRT runs)"
   },
   "video": {
     "file": "fire03.mp4 (not in the repository)",
@@ -33,6 +34,12 @@
   },
   "notes": [
     "FP32 means TF32 allowed for convolutions, the default of both PyTorch (cudnn.allow_tf32) and trtexec.",
-    "No other GPU work ran during the timing runs; GPU temperature and clocks before each run are in the runner log."
-  ]
+    "No other GPU work ran during the timing runs; GPU temperature, clocks and power before each run are in results/bench_session_gpu_state.json."
+  ],
+  "timing_session": {
+    "date": "2026-12-20",
+    "runs": 13,
+    "file": "results/bench_session_gpu_state.json",
+    "control_run_before_the_session": "results/bench_cpp_fp16_gpu_control.json"
+  }
 }

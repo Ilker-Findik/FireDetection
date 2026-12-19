@@ -115,36 +115,55 @@ STAGES = ["preprocessing and upload", "detector A inference", "detector B infere
           "postprocessing, NMS and fusion"]
 
 
+def latency_groups(bench):
+    """stage_groups plus a fifth group for runs whose GPU work is timed as one stage (CUDA graph, two streams),
+    ordered for drawing: preprocessing, A, B, GPU work as one stage, postprocessing"""
+    m = {k: v["median_ms"] for k, v in bench["stages_ms"].items()}
+    if "gpu" in m:
+        return [0.0, 0.0, 0.0, m["gpu"], m["postprocess"] + m["fusion"]]
+    g = stage_groups(bench)
+    return [g[0], g[1], g[2], 0.0, g[3]]
+
+
 def latency_figure():
     runs = [("Python, PyTorch FP32", load("bench_python.json")),
+            ("Python, Ultralytics TensorRT FP32", load("bench_python_trt_fp32.json")),
+            ("Python, Ultralytics TensorRT FP16", load("bench_python_trt_fp16.json")),
             ("C++, TensorRT FP32", load("bench_cpp_fp32_gpu.json")),
-            ("C++, TensorRT FP16", load("bench_cpp_fp16_gpu.json"))]
+            ("C++, TensorRT FP16", load("bench_cpp_fp16_gpu.json")),
+            ("C++, FP16, 2 streams + CUDA graph", load("bench_cpp_fp16_gpu_streams2_graph.json"))]
     e2e = [r["stages_ms"]["end_to_end"] for _, r in runs]
-    py = e2e[0]["median_ms"]
-    fig = plt.figure(figsize=(10, 4.6), dpi=DPI)
-    leg_y = header(fig, f"TensorRT and C++ take the two-detector pipeline from {py:.1f} ms "
-                f"to {e2e[2]['median_ms']:.1f} ms per frame",
-           f"{runs[0][1]['source']}, {runs[0][1]['frame_size'][0]}x{runs[0][1]['frame_size'][1]}, "
-           f"{runs[0][1]['frames_measured']:,} frames after {runs[0][1]['warmup']} warm-up frames, "
-           f"{runs[0][1]['env']['gpu'].replace('NVIDIA GeForce ', '')}. Segments: median of each stage.\n"
-           "Number at the bar end: measured end-to-end median, frame in host memory to fused detections "
-           "(video decode excluded).")
-    ax = fig.add_axes([0.25, 0.17, 0.66, 0.5])
+    py, best = e2e[0]["median_ms"], e2e[-1]["median_ms"]
+    colors = [SERIES[0], SERIES[1], SERIES[2], SERIES[4], SERIES[3]]
+    fig = plt.figure(figsize=(10.5, 6.6), dpi=DPI)
+    leg_y = header(fig, f"TensorRT and C++ take the two-detector pipeline from {py:.1f} ms to {best:.1f} ms per frame",
+                   f"{runs[0][1]['source']}, {runs[0][1]['frame_size'][0]}x{runs[0][1]['frame_size'][1]}, "
+                   f"{runs[0][1]['frames_measured']:,} frames after {runs[0][1]['warmup']} warm-up frames, "
+                   f"{runs[0][1]['env']['gpu'].replace('NVIDIA GeForce ', '')}, all runs in one session. "
+                   "Segments: median of each stage.\nNumber at the bar end: measured end-to-end median, frame in "
+                   "host memory to fused detections (video decode excluded).\nThe Ultralytics and C++ rows run the "
+                   "same TensorRT version on engines built from the same models.\nUltralytics replays each engine "
+                   "from a CUDA graph; the last C++ row replays all GPU work of a frame from one graph.")
+    row2 = leg_y - 0.32 / fig.get_figheight()
+    top = row2 - 0.32 / fig.get_figheight()
+    ax = fig.add_axes([0.29, 0.11, 0.62, top - 0.11])
     clean(ax, "milliseconds per frame")
-    ax.set_xlim(0, 55)
+    ax.set_xlim(0, py * 1.14)
     ax.set_ylim(len(runs) - 0.4, -0.6)
     ax.set_yticks([])
-    stacked(ax, [(i, stage_groups(r)) for i, (_, r) in enumerate(runs)], SERIES)
+    stacked(ax, [(i, latency_groups(r)) for i, (_, r) in enumerate(runs)], colors)
     for i, ((name, r), e) in enumerate(zip(runs, e2e)):
-        total = sum(stage_groups(r))
-        ax.text(max(total, e["median_ms"]) + 0.8, i, f"{e['median_ms']:.1f} ms", va="center", fontsize=12,
+        total = sum(latency_groups(r))
+        ax.text(max(total, e["median_ms"]) + py * 0.015, i, f"{e['median_ms']:.1f} ms", va="center", fontsize=12,
                 fontweight="semibold")
         note = f"p99 {e['p99_ms']:.1f} ms" + ("" if i == 0 else f", {py / e['median_ms']:.1f}x faster")
         ax.text(-0.012, i - 0.11, name, transform=ax.get_yaxis_transform(), ha="right", va="center",
                 fontsize=11.5)
         ax.text(-0.012, i + 0.2, note, transform=ax.get_yaxis_transform(), ha="right", va="center",
                 fontsize=10, color=INK2)
-    legend_row(fig, 0.035, leg_y, list(zip(STAGES, SERIES)))
+    items = list(zip(STAGES[:3] + ["all GPU work as one stage", STAGES[3]], colors))
+    legend_row(fig, 0.035, leg_y, items[:3])
+    legend_row(fig, 0.035, row2, items[3:])
     fig.savefig(OUT / "latency.png", dpi=DPI, facecolor="white")
     plt.close(fig)
 

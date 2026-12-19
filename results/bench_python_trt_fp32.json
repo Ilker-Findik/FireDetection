@@ -1,0 +1,83 @@
+{
+  "pipeline": "python_ultralytics_trt",
+  "precision": "fp32",
+  "source": "fire03.mp4",
+  "frame_size": [
+    1280,
+    720
+  ],
+  "frames_total": 3268,
+  "warmup": 50,
+  "frames_measured": 3218,
+  "conf": 0.25,
+  "models": {
+    "a": "detector_a_ultra_fp32.engine",
+    "b": "detector_b_ultra_fp32.engine"
+  },
+  "stages_ms": {
+    "decode": {
+      "median_ms": 1.5528500080108643,
+      "p99_ms": 2.04216604703106,
+      "mean_ms": 1.5678589492445874
+    },
+    "end_to_end": {
+      "median_ms": 12.847149977460504,
+      "p99_ms": 17.08841198706068,
+      "mean_ms": 12.982964046081532
+    }
+  },
+  "breakdown_ms": {
+    "a_preprocess": {
+      "median_ms": 1.2737000361084938,
+      "p99_ms": 1.8871979345567524,
+      "mean_ms": 1.3244308567388277
+    },
+    "a_inference": {
+      "median_ms": 2.535249979700893,
+      "p99_ms": 3.1795489962678403,
+      "mean_ms": 2.6282021136823612
+    },
+    "a_postprocess": {
+      "median_ms": 1.7078000237233937,
+      "p99_ms": 3.350312015973031,
+      "mean_ms": 1.7923779060732459
+    },
+    "b_preprocess": {
+      "median_ms": 0.6919499719515443,
+      "p99_ms": 1.0783709655515847,
+      "mean_ms": 0.7111055938112553
+    },
+    "b_inference": {
+      "median_ms": 2.8081999626010656,
+      "p99_ms": 3.439097993541509,
+      "mean_ms": 2.893889495401688
+    },
+    "b_postprocess": {
+      "median_ms": 1.733299985062331,
+      "p99_ms": 3.3429879799950863,
+      "mean_ms": 1.8129161606580968
+    },
+    "predict_other": {
+      "median_ms": 1.4803499798290431,
+      "p99_ms": 2.1817491785623124,
+      "mean_ms": 1.5149249219812564
+    },
+    "fusion": {
+      "median_ms": 0.29880006331950426,
+      "p99_ms": 0.43162802699953307,
+      "mean_ms": 0.3051169977348004
+    }
+  },
+  "timing": "end_to_end: frame in host memory to fused detections in host memory, excluding decode, drawing and encoding; time.perf_counter with torch.cuda.synchronize",
+  "env": {
+    "gpu": "NVIDIA GeForce RTX 3070 Ti Laptop GPU",
+    "torch": "2.11.0+cu128",
+    "cuda": "12.8",
+    "cudnn": 91900,
+    "ultralytics": "8.4.249",
+    "opencv": "4.12.0",
+    "cudnn_allow_tf32": true,
+    "matmul_allow_tf32": false,
+    "tensorrt": "10.16.1.11"
+  }
+}

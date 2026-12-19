@@ -36,15 +36,27 @@ def pct(v):
     return f"{100 * v:.2f}%"
 
 
+CPP_MODES = [("", "one stream"), ("_streams2", "two streams"), ("_graph", "CUDA graph"),
+             ("_streams2_graph", "two streams + CUDA graph")]
+
+
 def latency():
     py = load("bench_python.json")["stages_ms"]["end_to_end"]
-    rows = [["Python + PyTorch, FP32", "Ultralytics (CPU)", ms(py["median_ms"]), ms(py["p99_ms"]), "1.00x"]]
-    for prec, pre, label in (("fp32", "gpu", "CUDA kernel"), ("fp16", "gpu", "CUDA kernel"),
-                             ("fp32", "cpu", "OpenCV (CPU)"), ("fp16", "cpu", "OpenCV (CPU)")):
-        e = load(f"bench_cpp_{prec}_{pre}.json")["stages_ms"]["end_to_end"]
-        rows.append([f"C++ + TensorRT, {prec.upper()}", label, ms(e["median_ms"]), ms(e["p99_ms"]),
-                     f"{py['median_ms'] / e['median_ms']:.2f}x"])
-    return table(["Pipeline", "Preprocessing", "Median (ms)", "p99 (ms)", "Speed-up (median)"], rows)
+    ultra = {p: load(f"bench_python_trt_{p}.json")["stages_ms"]["end_to_end"] for p in ("fp32", "fp16")}
+    rows = [["Python + PyTorch, FP32", "Ultralytics (CPU)", ms(py["median_ms"]), ms(py["p99_ms"]), "1.00x", ""]]
+    for prec in ("fp32", "fp16"):
+        u = ultra[prec]
+        rows.append([f"Python + Ultralytics TensorRT, {prec.upper()}", "Ultralytics (CPU)", ms(u["median_ms"]),
+                     ms(u["p99_ms"]), f"{py['median_ms'] / u['median_ms']:.2f}x", "1.00x"])
+    runs = [(prec, "cpu", "", "OpenCV (CPU)") for prec in ("fp32", "fp16")]
+    runs += [(prec, "gpu", tag, "CUDA kernel") for tag, _ in CPP_MODES for prec in ("fp32", "fp16")]
+    for prec, pre, tag, label in runs:
+        e = load(f"bench_cpp_{prec}_{pre}{tag}.json")["stages_ms"]["end_to_end"]
+        mode = dict(CPP_MODES)[tag]
+        rows.append([f"C++ + TensorRT, {prec.upper()}, {mode}", label, ms(e["median_ms"]), ms(e["p99_ms"]),
+                     f"{py['median_ms'] / e['median_ms']:.2f}x", f"{ultra[prec]['median_ms'] / e['median_ms']:.2f}x"])
+    return table(["Pipeline", "Preprocessing", "Median (ms)", "p99 (ms)", "Speed-up over PyTorch",
+                  "Speed-up over Ultralytics TensorRT, same precision"], rows)
 
 
 def cpp_stages():
@@ -59,15 +71,15 @@ def cpp_stages():
 
 
 def python_stages():
-    b = load("bench_python.json")["breakdown_ms"]
+    runs = [("PyTorch FP32", load("bench_python.json")), ("Ultralytics TensorRT FP32", load("bench_python_trt_fp32.json")),
+            ("Ultralytics TensorRT FP16", load("bench_python_trt_fp16.json"))]
     labels = [("a_preprocess", "Detector A preprocess"), ("a_inference", "Detector A inference"),
               ("a_postprocess", "Detector A postprocess"), ("b_preprocess", "Detector B preprocess"),
               ("b_inference", "Detector B inference"), ("b_postprocess", "Detector B postprocess"),
               ("predict_other", "Rest of the two predict calls"), ("fusion", "Fusion")]
-    rows = [[label, ms(b[k]["median_ms"]), ms(b[k]["mean_ms"])] for k, label in labels]
-    e = load("bench_python.json")["stages_ms"]["end_to_end"]
-    rows.append(["**End to end**", ms(e["median_ms"]), ms(e["mean_ms"])])
-    return table(["Stage (Python)", "Median (ms)", "Mean (ms)"], rows)
+    rows = [[label] + [ms(r["breakdown_ms"][k]["median_ms"]) for _, r in runs] for k, label in labels]
+    rows.append(["**End to end**"] + [ms(r["stages_ms"]["end_to_end"]["median_ms"]) for _, r in runs])
+    return table(["Stage (Python), median ms"] + [n for n, _ in runs], rows)
 
 
 def preprocessing():
@@ -112,7 +124,9 @@ def fidelity():
     rows = []
     for f, label in (("fidelity_video_cpp_fp32_vs_python.json", "C++ FP32 vs Python FP32"),
                      ("fidelity_video_fp16_vs_fp32.json", "C++ FP16 vs C++ FP32"),
-                     ("fidelity_video_cpp_fp16_vs_python.json", "C++ FP16 vs Python FP32")):
+                     ("fidelity_video_cpp_fp16_vs_python.json", "C++ FP16 vs Python FP32"),
+                     ("fidelity_video_ultra_trt_fp32_vs_python.json", "Ultralytics TensorRT FP32 vs Python FP32"),
+                     ("fidelity_video_ultra_trt_fp16_vs_python.json", "Ultralytics TensorRT FP16 vs Python FP32")):
         d = load(f)
         for stage, name in (("a", "detector A"), ("b", "detector B"), ("fused", "fused output")):
             s = d["stages"][stage]
@@ -120,6 +134,34 @@ def fidelity():
                          pct(s["changed_share"]), pct(s["identical_frame_share"])])
     return table(["Comparison", "Stage", "Reference detections", "Test detections", "Matched", "Changed",
                   "Identical frames"], rows)
+
+
+def fidelity_modes():
+    d = load("fidelity_video_cpp_streams_graph_vs_stream1.json")["runs"]
+    rows = []
+    for v in d.values():
+        f = v["comparison"]["stages"]["fused"]
+        rows.append([f"`{v['flags']}`", v["precision"], f["reference_detections"], f["test_detections"],
+                     pct(f["matched_share"]), pct(f["identical_frame_share"]),
+                     "yes" if v["byte_identical_dump"] else "no"])
+    return table(["C++ mode, against one stream without a graph", "Precision", "Reference detections (fused)",
+                  "Test detections (fused)", "Matched", "Identical frames", "Dump byte-identical"], rows)
+
+
+def trtexec_graph():
+    runs = load("trtexec_cuda_graph.json")["runs"]
+    by = {(r["engines"], r["detector"], r["precision"], r["cuda_graph"]): r["gpu_compute_ms"] for r in runs}
+    rows = []
+    for (eng, det, prec, graph), t in by.items():
+        if graph:
+            continue
+        g = by[(eng, det, prec, True)]
+        rows.append(["detector " + det.upper(), {"fire_trt": "build_engines.py (trtexec)",
+                                                  "ultralytics": "Ultralytics export"}[eng], prec.upper(),
+                     ms(t["median"]), ms(g["median"]), f"{t['median'] / g['median']:.1f}x"])
+    rows.sort(key=lambda r: (r[2] != "FP16", r[0], r[1]))
+    return table(["Engine", "Built by", "Precision", "GPU compute median, kernels launched one by one (ms)",
+                  "Replayed from a CUDA graph (ms)", "Ratio"], rows)
 
 
 def prf_row(label, a):
@@ -132,6 +174,10 @@ def cpp_test():
         if (RES / f"eval_test_cpp_{prec}.json").exists():
             rows.append(prf_row(f"C++ + TensorRT, {prec.upper()}",
                                 load(f"eval_test_cpp_{prec}.json")["pipeline"]["fused"]["all"]))
+    for prec in ("fp32", "fp16"):
+        if (RES / f"eval_test_python_trt_{prec}.json").exists():
+            rows.insert(1, prf_row(f"Python + Ultralytics TensorRT, {prec.upper()}",
+                                   load(f"eval_test_python_trt_{prec}.json")["pipeline"]["fused"]["all"]))
     return table(["Fused output on the test split", "Precision", "Recall", "F1", "TP", "FP", "FN"], rows)
 
 
@@ -210,7 +256,8 @@ def operating_points():
 
 TABLES = {"latency": latency, "cpp_stages": cpp_stages, "python_stages": python_stages,
           "preprocessing": preprocessing, "trtexec": trtexec, "onnx": onnx, "preprocess_check": preprocess_check,
-          "fidelity": fidelity, "cpp_test": cpp_test, "accuracy": accuracy, "detectors": detectors,
+          "fidelity": fidelity, "fidelity_modes": fidelity_modes, "trtexec_graph": trtexec_graph,
+          "cpp_test": cpp_test, "accuracy": accuracy, "detectors": detectors,
           "training": training, "sahi": sahi, "bootstrap": bootstrap, "operating_points": operating_points}
 
 
@@ -225,8 +272,10 @@ def main():
     for name in re.findall(r"<!-- table:(\w+) -->", text):
         if name not in TABLES:
             raise SystemExit(f"unknown table {name}")
-        pattern = re.compile(rf"(<!-- table:{name} -->\n).*?(\n<!-- /table:{name} -->)", re.S)
-        new = pattern.sub(lambda m: m.group(1) + TABLES[name]() + m.group(2), new)
+        pattern = re.compile(rf"(<!-- table:{name} -->\n)(?:.*?\n)??(<!-- /table:{name} -->)", re.S)
+        new, n = pattern.subn(lambda m: m.group(1) + TABLES[name]() + "\n" + m.group(2), new)
+        if n != 1:
+            raise SystemExit(f"table {name}: expected one closing marker, found {n} matches")
     if args.check:
         if new != text:
             print("README.md tables are out of date: run python scripts/make_tables.py")

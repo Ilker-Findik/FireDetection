@@ -1,0 +1,135 @@
+{
+  "what": "GPU state read with nvidia-smi right before each timing run of the single session that produced every results/bench_*.json file except bench_cpp_fp16_gpu_control.json",
+  "date": "2026-12-20",
+  "power": "on AC power, Windows power plan Balanced",
+  "other_gpu_work": "none",
+  "order": "runs in the order listed, one at a time",
+  "runs": [
+    {
+      "time": "00:19:56",
+      "run": "bench_python",
+      "temperature_c": 55.06,
+      "sm_clock_mhz": 210,
+      "memory_clock_mhz": 810,
+      "power_w": 18.88,
+      "pstate": "P5"
+    },
+    {
+      "time": "00:23:00",
+      "run": "bench_python_trt_fp32",
+      "temperature_c": 52.25,
+      "sm_clock_mhz": 915,
+      "memory_clock_mhz": 6001,
+      "power_w": 22.94,
+      "pstate": "P3"
+    },
+    {
+      "time": "00:23:57",
+      "run": "bench_python_trt_fp16",
+      "temperature_c": 56.06,
+      "sm_clock_mhz": 1410,
+      "memory_clock_mhz": 7201,
+      "power_w": 36.94,
+      "pstate": "P0"
+    },
+    {
+      "time": "00:24:52",
+      "run": "bench_cpp_fp32_gpu",
+      "temperature_c": 53.28,
+      "sm_clock_mhz": 960,
+      "memory_clock_mhz": 6001,
+      "power_w": 23.68,
+      "pstate": "P3"
+    },
+    {
+      "time": "00:25:33",
+      "run": "bench_cpp_fp16_gpu",
+      "temperature_c": 63.75,
+      "sm_clock_mhz": 1875,
+      "memory_clock_mhz": 7201,
+      "power_w": 69.99,
+      "pstate": "P0"
+    },
+    {
+      "time": "00:26:10",
+      "run": "bench_cpp_fp32_cpu",
+      "temperature_c": 61.81,
+      "sm_clock_mhz": 1695,
+      "memory_clock_mhz": 7201,
+      "power_w": 48.02,
+      "pstate": "P0"
+    },
+    {
+      "time": "00:26:57",
+      "run": "bench_cpp_fp16_cpu",
+      "temperature_c": 66.75,
+      "sm_clock_mhz": 1875,
+      "memory_clock_mhz": 7201,
+      "power_w": 67.38,
+      "pstate": "P0"
+    },
+    {
+      "time": "00:27:41",
+      "run": "bench_cpp_fp32_gpu_streams2",
+      "temperature_c": 60.47,
+      "sm_clock_mhz": 1440,
+      "memory_clock_mhz": 7201,
+      "power_w": 39.0,
+      "pstate": "P0"
+    },
+    {
+      "time": "00:28:22",
+      "run": "bench_cpp_fp32_gpu_graph",
+      "temperature_c": 67.78,
+      "sm_clock_mhz": 1875,
+      "memory_clock_mhz": 7201,
+      "power_w": 72.91,
+      "pstate": "P0"
+    },
+    {
+      "time": "00:28:45",
+      "run": "bench_cpp_fp32_gpu_streams2_graph",
+      "temperature_c": 72.62,
+      "sm_clock_mhz": 1875,
+      "memory_clock_mhz": 7201,
+      "power_w": 94.5,
+      "pstate": "P0"
+    },
+    {
+      "time": "00:29:06",
+      "run": "bench_cpp_fp16_gpu_streams2",
+      "temperature_c": 75.0,
+      "sm_clock_mhz": 1875,
+      "memory_clock_mhz": 7201,
+      "power_w": 101.7,
+      "pstate": "P0"
+    },
+    {
+      "time": "00:29:43",
+      "run": "bench_cpp_fp16_gpu_graph",
+      "temperature_c": 64.22,
+      "sm_clock_mhz": 1710,
+      "memory_clock_mhz": 7201,
+      "power_w": 50.73,
+      "pstate": "P0"
+    },
+    {
+      "time": "00:30:00",
+      "run": "bench_cpp_fp16_gpu_streams2_graph",
+      "temperature_c": 67.94,
+      "sm_clock_mhz": 1875,
+      "memory_clock_mhz": 7201,
+      "power_w": 75.66,
+      "pstate": "P0"
+    },
+    {
+      "time": "00:30:16",
+      "run": "end of session",
+      "temperature_c": 69.0,
+      "sm_clock_mhz": 1875,
+      "memory_clock_mhz": 7201,
+      "power_w": 76.61,
+      "pstate": "P0"
+    }
+  ]
+}

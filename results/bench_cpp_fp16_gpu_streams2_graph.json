@@ -1,0 +1,64 @@
+{
+  "conf": 0.25,
+  "cuda_graph": true,
+  "engines": {
+    "a": {
+      "file": "detector_a_640_fp16.engine",
+      "io": "images 1x3x640x640 -> output0 1x6x8400",
+      "onnx": "detector_a_640.onnx"
+    },
+    "b": {
+      "file": "detector_b_416_fp16.engine",
+      "io": "images 1x3x416x416 -> output0 1x6x14365",
+      "onnx": "detector_b_416.onnx"
+    }
+  },
+  "env": {
+    "cuda_driver_api": 13050,
+    "cuda_runtime": 12090,
+    "gpu": "NVIDIA GeForce RTX 3070 Ti Laptop GPU",
+    "opencv": "4.12.0",
+    "tensorrt": 101601
+  },
+  "frame_size": [
+    1280,
+    720
+  ],
+  "frames_measured": 3218,
+  "frames_total": 3268,
+  "graph_captures": 1,
+  "pipeline": "cpp_tensorrt",
+  "precision": "fp16",
+  "preprocess": "gpu",
+  "source": "fire03.mp4",
+  "stages_ms": {
+    "decode": {
+      "mean_ms": 1.116585146053448,
+      "median_ms": 1.1008,
+      "p99_ms": 1.4034979999999992
+    },
+    "end_to_end": {
+      "mean_ms": 2.4950686451211967,
+      "median_ms": 2.418,
+      "p99_ms": 2.946458
+    },
+    "fusion": {
+      "mean_ms": 0.00501513362336856,
+      "median_ms": 0.0048,
+      "p99_ms": 0.0097
+    },
+    "gpu": {
+      "mean_ms": 2.361016989124718,
+      "median_ms": 2.280400037765503,
+      "p99_ms": 2.811082293987274
+    },
+    "postprocess": {
+      "mean_ms": 0.09112489123679307,
+      "median_ms": 0.0894,
+      "p99_ms": 0.13869399999999987
+    }
+  },
+  "streams": 2,
+  "timing": "end_to_end: frame in host memory to fused detections in host memory, excluding decode, drawing and encoding; gpu: upload to outputs in host memory, cudaEvents around all GPU work, CPU stages from steady_clock",
+  "warmup": 50
+}

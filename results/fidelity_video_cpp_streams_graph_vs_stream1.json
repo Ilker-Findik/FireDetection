@@ -1,0 +1,300 @@
+{
+  "what": "Detections of the two-stream and CUDA-graph modes against the single-stream run of the same session and precision, fire03.mp4, all 3268 frames, GPU letterbox. compare_detections.py, class match and IoU >= 0.9.",
+  "reference": "bench_cpp_{precision}_gpu dump (one stream, no graph), same session as results/bench_cpp_*.json",
+  "runs": {
+    "fp16_streams2": {
+      "precision": "FP16",
+      "flags": "--streams 2",
+      "byte_identical_dump": true,
+      "comparison": {
+        "reference": "bench_cpp_fp16_gpu.jsonl",
+        "test": "bench_cpp_fp16_gpu_streams2.jsonl",
+        "iou": 0.9,
+        "stages": {
+          "a": {
+            "reference_detections": 7090,
+            "test_detections": 7090,
+            "matched": 7090,
+            "matched_share": 1.0,
+            "changed_share": 0.0,
+            "frames": 3268,
+            "identical_frames": 3268,
+            "identical_frame_share": 1.0,
+            "score_abs_diff_mean": 0.0,
+            "score_abs_diff_max": 0.0
+          },
+          "b": {
+            "reference_detections": 8000,
+            "test_detections": 8000,
+            "matched": 8000,
+            "matched_share": 1.0,
+            "changed_share": 0.0,
+            "frames": 3268,
+            "identical_frames": 3268,
+            "identical_frame_share": 1.0,
+            "score_abs_diff_mean": 0.0,
+            "score_abs_diff_max": 0.0
+          },
+          "fused": {
+            "reference_detections": 6278,
+            "test_detections": 6278,
+            "matched": 6278,
+            "matched_share": 1.0,
+            "changed_share": 0.0,
+            "frames": 3268,
+            "identical_frames": 3268,
+            "identical_frame_share": 1.0,
+            "score_abs_diff_mean": 0.0,
+            "score_abs_diff_max": 0.0
+          }
+        },
+        "frames_with_identical_input": 3268
+      }
+    },
+    "fp16_graph": {
+      "precision": "FP16",
+      "flags": "--cuda-graph",
+      "byte_identical_dump": true,
+      "comparison": {
+        "reference": "bench_cpp_fp16_gpu.jsonl",
+        "test": "bench_cpp_fp16_gpu_graph.jsonl",
+        "iou": 0.9,
+        "stages": {
+          "a": {
+            "reference_detections": 7090,
+            "test_detections": 7090,
+            "matched": 7090,
+            "matched_share": 1.0,
+            "changed_share": 0.0,
+            "frames": 3268,
+            "identical_frames": 3268,
+            "identical_frame_share": 1.0,
+            "score_abs_diff_mean": 0.0,
+            "score_abs_diff_max": 0.0
+          },
+          "b": {
+            "reference_detections": 8000,
+            "test_detections": 8000,
+            "matched": 8000,
+            "matched_share": 1.0,
+            "changed_share": 0.0,
+            "frames": 3268,
+            "identical_frames": 3268,
+            "identical_frame_share": 1.0,
+            "score_abs_diff_mean": 0.0,
+            "score_abs_diff_max": 0.0
+          },
+          "fused": {
+            "reference_detections": 6278,
+            "test_detections": 6278,
+            "matched": 6278,
+            "matched_share": 1.0,
+            "changed_share": 0.0,
+            "frames": 3268,
+            "identical_frames": 3268,
+            "identical_frame_share": 1.0,
+            "score_abs_diff_mean": 0.0,
+            "score_abs_diff_max": 0.0
+          }
+        },
+        "frames_with_identical_input": 3268
+      }
+    },
+    "fp16_streams2_graph": {
+      "precision": "FP16",
+      "flags": "--streams 2 --cuda-graph",
+      "byte_identical_dump": true,
+      "comparison": {
+        "reference": "bench_cpp_fp16_gpu.jsonl",
+        "test": "bench_cpp_fp16_gpu_streams2_graph.jsonl",
+        "iou": 0.9,
+        "stages": {
+          "a": {
+            "reference_detections": 7090,
+            "test_detections": 7090,
+            "matched": 7090,
+            "matched_share": 1.0,
+            "changed_share": 0.0,
+            "frames": 3268,
+            "identical_frames": 3268,
+            "identical_frame_share": 1.0,
+            "score_abs_diff_mean": 0.0,
+            "score_abs_diff_max": 0.0
+          },
+          "b": {
+            "reference_detections": 8000,
+            "test_detections": 8000,
+            "matched": 8000,
+            "matched_share": 1.0,
+            "changed_share": 0.0,
+            "frames": 3268,
+            "identical_frames": 3268,
+            "identical_frame_share": 1.0,
+            "score_abs_diff_mean": 0.0,
+            "score_abs_diff_max": 0.0
+          },
+          "fused": {
+            "reference_detections": 6278,
+            "test_detections": 6278,
+            "matched": 6278,
+            "matched_share": 1.0,
+            "changed_share": 0.0,
+            "frames": 3268,
+            "identical_frames": 3268,
+            "identical_frame_share": 1.0,
+            "score_abs_diff_mean": 0.0,
+            "score_abs_diff_max": 0.0
+          }
+        },
+        "frames_with_identical_input": 3268
+      }
+    },
+    "fp32_streams2": {
+      "precision": "FP32",
+      "flags": "--streams 2",
+      "byte_identical_dump": true,
+      "comparison": {
+        "reference": "bench_cpp_fp32_gpu.jsonl",
+        "test": "bench_cpp_fp32_gpu_streams2.jsonl",
+        "iou": 0.9,
+        "stages": {
+          "a": {
+            "reference_detections": 7085,
+            "test_detections": 7085,
+            "matched": 7085,
+            "matched_share": 1.0,
+            "changed_share": 0.0,
+            "frames": 3268,
+            "identical_frames": 3268,
+            "identical_frame_share": 1.0,
+            "score_abs_diff_mean": 0.0,
+            "score_abs_diff_max": 0.0
+          },
+          "b": {
+            "reference_detections": 7994,
+            "test_detections": 7994,
+            "matched": 7994,
+            "matched_share": 1.0,
+            "changed_share": 0.0,
+            "frames": 3268,
+            "identical_frames": 3268,
+            "identical_frame_share": 1.0,
+            "score_abs_diff_mean": 0.0,
+            "score_abs_diff_max": 0.0
+          },
+          "fused": {
+            "reference_detections": 6264,
+            "test_detections": 6264,
+            "matched": 6264,
+            "matched_share": 1.0,
+            "changed_share": 0.0,
+            "frames": 3268,
+            "identical_frames": 3268,
+            "identical_frame_share": 1.0,
+            "score_abs_diff_mean": 0.0,
+            "score_abs_diff_max": 0.0
+          }
+        },
+        "frames_with_identical_input": 3268
+      }
+    },
+    "fp32_graph": {
+      "precision": "FP32",
+      "flags": "--cuda-graph",
+      "byte_identical_dump": true,
+      "comparison": {
+        "reference": "bench_cpp_fp32_gpu.jsonl",
+        "test": "bench_cpp_fp32_gpu_graph.jsonl",
+        "iou": 0.9,
+        "stages": {
+          "a": {
+            "reference_detections": 7085,
+            "test_detections": 7085,
+            "matched": 7085,
+            "matched_share": 1.0,
+            "changed_share": 0.0,
+            "frames": 3268,
+            "identical_frames": 3268,
+            "identical_frame_share": 1.0,
+            "score_abs_diff_mean": 0.0,
+            "score_abs_diff_max": 0.0
+          },
+          "b": {
+            "reference_detections": 7994,
+            "test_detections": 7994,
+            "matched": 7994,
+            "matched_share": 1.0,
+            "changed_share": 0.0,
+            "frames": 3268,
+            "identical_frames": 3268,
+            "identical_frame_share": 1.0,
+            "score_abs_diff_mean": 0.0,
+            "score_abs_diff_max": 0.0
+          },
+          "fused": {
+            "reference_detections": 6264,
+            "test_detections": 6264,
+            "matched": 6264,
+            "matched_share": 1.0,
+            "changed_share": 0.0,
+            "frames": 3268,
+            "identical_frames": 3268,
+            "identical_frame_share": 1.0,
+            "score_abs_diff_mean": 0.0,
+            "score_abs_diff_max": 0.0
+          }
+        },
+        "frames_with_identical_input": 3268
+      }
+    },
+    "fp32_streams2_graph": {
+      "precision": "FP32",
+      "flags": "--streams 2 --cuda-graph",
+      "byte_identical_dump": true,
+      "comparison": {
+        "reference": "bench_cpp_fp32_gpu.jsonl",
+        "test": "bench_cpp_fp32_gpu_streams2_graph.jsonl",
+        "iou": 0.9,
+        "stages": {
+          "a": {
+            "reference_detections": 7085,
+            "test_detections": 7085,
+            "matched": 7085,
+            "matched_share": 1.0,
+            "changed_share": 0.0,
+            "frames": 3268,
+            "identical_frames": 3268,
+            "identical_frame_share": 1.0,
+            "score_abs_diff_mean": 0.0,
+            "score_abs_diff_max": 0.0
+          },
+          "b": {
+            "reference_detections": 7994,
+            "test_detections": 7994,
+            "matched": 7994,
+            "matched_share": 1.0,
+            "changed_share": 0.0,
+            "frames": 3268,
+            "identical_frames": 3268,
+            "identical_frame_share": 1.0,
+            "score_abs_diff_mean": 0.0,
+            "score_abs_diff_max": 0.0
+          },
+          "fused": {
+            "reference_detections": 6264,
+            "test_detections": 6264,
+            "matched": 6264,
+            "matched_share": 1.0,
+            "changed_share": 0.0,
+            "frames": 3268,
+            "identical_frames": 3268,
+            "identical_frame_share": 1.0,
+            "score_abs_diff_mean": 0.0,
+            "score_abs_diff_max": 0.0
+          }
+        },
+        "frames_with_identical_input": 3268
+      }
+    }
+  }
+}
