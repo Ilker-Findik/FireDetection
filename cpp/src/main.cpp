@@ -43,9 +43,9 @@ namespace {
 
 struct Args {
     std::string source, out, engine_a, engine_b, precision, preprocess = "gpu", json, dump, overlay_text;
-    int warmup = 50, min_frames = 500, max_frames = 0;
+    int warmup = 50, min_frames = 500, max_frames = 0, streams = 1;
     float conf = 0.25f;
-    bool show = false, overlay_set = false;
+    bool show = false, overlay_set = false, cuda_graph = false;
 };
 
 void usage() {
@@ -53,6 +53,9 @@ void usage() {
                  "                --precision <fp32|fp16|int8> [--out annotated.mp4] [--json latency.json]\n"
                  "                [--dump detections.jsonl] [--preprocess gpu|cpu] [--warmup 50]\n"
                  "                [--min-frames 500] [--max-frames N] [--conf 0.25] [--show] [--overlay-text TEXT]\n"
+                 "                [--streams 1|2] [--cuda-graph]\n"
+                 "--streams 2 runs detector B on a second CUDA stream; --cuda-graph replays the GPU work of a frame\n"
+                 "from one captured CUDA graph; both need --preprocess gpu\n"
                  "--show plays a video in a window at its own frame rate (q or Esc quits) and does not replay it\n"
                  "--overlay-text replaces the latency caption of --show and --out; an empty text draws none\n";
 }
@@ -63,6 +66,10 @@ Args parse_args(int argc, char** argv) {
         const std::string k = argv[i];
         if (k == "--show") {
             a.show = true;
+            continue;
+        }
+        if (k == "--cuda-graph") {
+            a.cuda_graph = true;
             continue;
         }
         if (i + 1 >= argc) throw std::runtime_error("missing value for " + k);
@@ -79,6 +86,7 @@ Args parse_args(int argc, char** argv) {
         else if (k == "--min-frames") a.min_frames = std::stoi(v);
         else if (k == "--max-frames") a.max_frames = std::stoi(v);
         else if (k == "--conf") a.conf = std::stof(v);
+        else if (k == "--streams") a.streams = std::stoi(v);
         else if (k == "--overlay-text") {
             a.overlay_text = v;
             a.overlay_set = true;
@@ -88,6 +96,9 @@ Args parse_args(int argc, char** argv) {
     if (a.source.empty() || a.engine_a.empty() || a.engine_b.empty() || a.precision.empty())
         throw std::runtime_error("--source, --engine-a, --engine-b and --precision are required");
     if (a.preprocess != "gpu" && a.preprocess != "cpu") throw std::runtime_error("--preprocess must be gpu or cpu");
+    if (a.streams != 1 && a.streams != 2) throw std::runtime_error("--streams must be 1 or 2");
+    if ((a.streams == 2 || a.cuda_graph) && a.preprocess != "gpu")
+        throw std::runtime_error("--streams 2 and --cuda-graph need --preprocess gpu");
     if (a.show) a.min_frames = 0;  // one pass only
     return a;
 }
@@ -276,6 +287,11 @@ int main(int argc, char** argv) {
         constexpr int kEvents = 6;
         cudaEvent_t ev[kEvents];
         for (auto& e : ev) CUDA_CHECK(cudaEventCreate(&e));
+        cudaStream_t stream_b = nullptr;  // detector B with --streams 2
+        cudaEvent_t ev_fork, ev_join;
+        CUDA_CHECK(cudaEventCreateWithFlags(&ev_fork, cudaEventDisableTiming));
+        CUDA_CHECK(cudaEventCreateWithFlags(&ev_join, cudaEventDisableTiming));
+        if (args.streams == 2) CUDA_CHECK(cudaStreamCreateWithFlags(&stream_b, cudaStreamNonBlocking));
 
         fire::GpuPreprocessor gpu_a(eng_a.input_w(), eng_a.input_h()), gpu_b(eng_b.input_w(), eng_b.input_h());
         fire::CpuPreprocessor cpu_a(eng_a.input_w(), eng_a.input_h()), cpu_b(eng_b.input_w(), eng_b.input_h());
@@ -296,6 +312,48 @@ int main(int argc, char** argv) {
         fire::NmsParams nms;
         nms.conf = args.conf;
 
+        // With --streams 2 or --cuda-graph the GPU work of a frame is timed as one stage, because the two
+        // detectors overlap or run inside one graph. One stream without a graph keeps the per-stage events.
+        const bool one_gpu_stage = gpu_pre && (args.streams == 2 || args.cuda_graph);
+        // GPU work of one frame with GPU preprocessing, in the order of the per-stage path. With two streams,
+        // detector B's letterbox, engine and output copy run on stream_b between a fork after the upload and a
+        // join before the end.
+        auto enqueue_frame = [&](size_t bytes, int w, int h, size_t pitch, fire::Letterbox& la, fire::Letterbox& lb) {
+            const auto* d = static_cast<const std::uint8_t*>(d_frame.ptr);
+            CUDA_CHECK(cudaMemcpyAsync(d_frame.ptr, h_frame.ptr, bytes, cudaMemcpyHostToDevice, stream));
+            cudaStream_t sb = stream;
+            if (stream_b) {
+                CUDA_CHECK(cudaEventRecord(ev_fork, stream));
+                CUDA_CHECK(cudaStreamWaitEvent(stream_b, ev_fork, 0));
+                sb = stream_b;
+            }
+            la = gpu_a.run(d, w, h, pitch, eng_a.input(), stream);
+            lb = gpu_b.run(d, w, h, pitch, eng_b.input(), sb);
+            eng_a.enqueue(stream);
+            eng_b.enqueue(sb);
+            CUDA_CHECK(cudaMemcpyAsync(h_out_a.ptr, eng_a.output(), out_a_n * sizeof(float), cudaMemcpyDeviceToHost,
+                                       stream));
+            CUDA_CHECK(cudaMemcpyAsync(h_out_b.ptr, eng_b.output(), out_b_n * sizeof(float), cudaMemcpyDeviceToHost, sb));
+            if (stream_b) {
+                CUDA_CHECK(cudaEventRecord(ev_join, stream_b));
+                CUDA_CHECK(cudaStreamWaitEvent(stream, ev_join, 0));
+            }
+        };
+        // A captured graph holds the buffer addresses and the frame geometry; any change needs a new capture.
+        struct GraphKey {
+            const void* h_frame;
+            const void* d_frame;
+            int w, h;
+            size_t pitch;
+            bool operator==(const GraphKey& o) const {
+                return h_frame == o.h_frame && d_frame == o.d_frame && w == o.w && h == o.h && pitch == o.pitch;
+            }
+        };
+        cudaGraphExec_t graph_exec = nullptr;
+        GraphKey graph_key{};
+        fire::Letterbox graph_lb_a{}, graph_lb_b{};
+        int graph_captures = 0;
+
         cv::VideoWriter writer;
         std::ofstream dump;
         if (!args.dump.empty()) {
@@ -306,6 +364,8 @@ int main(int argc, char** argv) {
         std::vector<Stage> stages = {{"decode", {}},    {"upload", {}},      {"preprocess", {}},
                                      {"infer_a", {}},   {"infer_b", {}},     {"download", {}},
                                      {"postprocess", {}}, {"fusion", {}},    {"end_to_end", {}}};
+        if (one_gpu_stage)
+            stages = {{"decode", {}}, {"gpu", {}}, {"postprocess", {}}, {"fusion", {}}, {"end_to_end", {}}};
         std::vector<double> recent;  // end-to-end of the last frames, for the overlay
         std::string upper = args.precision;
         std::transform(upper.begin(), upper.end(), upper.begin(), [](unsigned char c) { return std::toupper(c); });
@@ -343,36 +403,68 @@ int main(int argc, char** argv) {
             const auto t0 = Clock::now();
             fire::Letterbox lb_a, lb_b;
             double pre_cpu_ms = 0.0;
-            if (gpu_pre) {
+            if (one_gpu_stage) {
                 d_frame.ensure(frame_bytes);
+                const GraphKey key{h_frame.ptr, d_frame.ptr, src_w, src_h, frame.step};
                 CUDA_CHECK(cudaEventRecord(ev[0], stream));
-                CUDA_CHECK(cudaMemcpyAsync(d_frame.ptr, h_frame.ptr, frame_bytes, cudaMemcpyHostToDevice, stream));
-                CUDA_CHECK(cudaEventRecord(ev[1], stream));
-                const auto* d = static_cast<const std::uint8_t*>(d_frame.ptr);
-                lb_a = gpu_a.run(d, src_w, src_h, frame.step, eng_a.input(), stream);
-                lb_b = gpu_b.run(d, src_w, src_h, frame.step, eng_b.input(), stream);
-                CUDA_CHECK(cudaEventRecord(ev[2], stream));
+                if (args.cuda_graph && graph_exec && key == graph_key) {
+                    CUDA_CHECK(cudaGraphLaunch(graph_exec, stream));
+                    lb_a = graph_lb_a;
+                    lb_b = graph_lb_b;
+                } else {
+                    enqueue_frame(frame_bytes, src_w, src_h, frame.step, lb_a, lb_b);
+                }
+                CUDA_CHECK(cudaEventRecord(ev[5], stream));
+                CUDA_CHECK(cudaEventSynchronize(ev[5]));
+                if (args.cuda_graph && !(graph_exec && key == graph_key)) {
+                    // First frame or new geometry: the frame above ran without a graph, which also gives TensorRT
+                    // its enqueueV3 before capture and the letterbox its tap tables. Capture the same work now.
+                    if (graph_exec) CUDA_CHECK(cudaGraphExecDestroy(graph_exec));
+                    cudaGraph_t graph;
+                    fire::Letterbox ca, cb;
+                    CUDA_CHECK(cudaStreamBeginCapture(stream, cudaStreamCaptureModeThreadLocal));
+                    enqueue_frame(frame_bytes, src_w, src_h, frame.step, ca, cb);
+                    CUDA_CHECK(cudaStreamEndCapture(stream, &graph));
+                    CUDA_CHECK(cudaGraphInstantiate(&graph_exec, graph, 0));
+                    CUDA_CHECK(cudaGraphDestroy(graph));
+                    graph_key = key;
+                    graph_lb_a = ca;
+                    graph_lb_b = cb;
+                    ++graph_captures;
+                }
             } else {
-                const auto tp0 = Clock::now();
-                lb_a = cpu_a.run(frame, static_cast<float*>(h_in_a.ptr));
-                lb_b = cpu_b.run(frame, static_cast<float*>(h_in_b.ptr));
-                pre_cpu_ms = ms_since(tp0, Clock::now());
-                CUDA_CHECK(cudaEventRecord(ev[0], stream));
-                CUDA_CHECK(cudaMemcpyAsync(eng_a.input(), h_in_a.ptr, in_a_bytes, cudaMemcpyHostToDevice, stream));
-                CUDA_CHECK(cudaMemcpyAsync(eng_b.input(), h_in_b.ptr, in_b_bytes, cudaMemcpyHostToDevice, stream));
-                CUDA_CHECK(cudaEventRecord(ev[1], stream));
-                CUDA_CHECK(cudaEventRecord(ev[2], stream));
+                // one stream, no graph: per-stage events
+                if (gpu_pre) {
+                    d_frame.ensure(frame_bytes);
+                    CUDA_CHECK(cudaEventRecord(ev[0], stream));
+                    CUDA_CHECK(cudaMemcpyAsync(d_frame.ptr, h_frame.ptr, frame_bytes, cudaMemcpyHostToDevice, stream));
+                    CUDA_CHECK(cudaEventRecord(ev[1], stream));
+                    const auto* d = static_cast<const std::uint8_t*>(d_frame.ptr);
+                    lb_a = gpu_a.run(d, src_w, src_h, frame.step, eng_a.input(), stream);
+                    lb_b = gpu_b.run(d, src_w, src_h, frame.step, eng_b.input(), stream);
+                    CUDA_CHECK(cudaEventRecord(ev[2], stream));
+                } else {
+                    const auto tp0 = Clock::now();
+                    lb_a = cpu_a.run(frame, static_cast<float*>(h_in_a.ptr));
+                    lb_b = cpu_b.run(frame, static_cast<float*>(h_in_b.ptr));
+                    pre_cpu_ms = ms_since(tp0, Clock::now());
+                    CUDA_CHECK(cudaEventRecord(ev[0], stream));
+                    CUDA_CHECK(cudaMemcpyAsync(eng_a.input(), h_in_a.ptr, in_a_bytes, cudaMemcpyHostToDevice, stream));
+                    CUDA_CHECK(cudaMemcpyAsync(eng_b.input(), h_in_b.ptr, in_b_bytes, cudaMemcpyHostToDevice, stream));
+                    CUDA_CHECK(cudaEventRecord(ev[1], stream));
+                    CUDA_CHECK(cudaEventRecord(ev[2], stream));
+                }
+                eng_a.enqueue(stream);
+                CUDA_CHECK(cudaEventRecord(ev[3], stream));
+                eng_b.enqueue(stream);
+                CUDA_CHECK(cudaEventRecord(ev[4], stream));
+                CUDA_CHECK(cudaMemcpyAsync(h_out_a.ptr, eng_a.output(), out_a_n * sizeof(float), cudaMemcpyDeviceToHost,
+                                           stream));
+                CUDA_CHECK(cudaMemcpyAsync(h_out_b.ptr, eng_b.output(), out_b_n * sizeof(float), cudaMemcpyDeviceToHost,
+                                           stream));
+                CUDA_CHECK(cudaEventRecord(ev[5], stream));
+                CUDA_CHECK(cudaEventSynchronize(ev[5]));
             }
-            eng_a.enqueue(stream);
-            CUDA_CHECK(cudaEventRecord(ev[3], stream));
-            eng_b.enqueue(stream);
-            CUDA_CHECK(cudaEventRecord(ev[4], stream));
-            CUDA_CHECK(cudaMemcpyAsync(h_out_a.ptr, eng_a.output(), out_a_n * sizeof(float), cudaMemcpyDeviceToHost,
-                                       stream));
-            CUDA_CHECK(cudaMemcpyAsync(h_out_b.ptr, eng_b.output(), out_b_n * sizeof(float), cudaMemcpyDeviceToHost,
-                                       stream));
-            CUDA_CHECK(cudaEventRecord(ev[5], stream));
-            CUDA_CHECK(cudaEventSynchronize(ev[5]));
 
             const auto tq0 = Clock::now();
             std::vector<Detection> dets_a = fire::postprocess(static_cast<const float*>(h_out_a.ptr),
@@ -386,13 +478,20 @@ int main(int argc, char** argv) {
             const auto t1 = Clock::now();
             // ---- end of timed pipeline ----
 
-            float e[kEvents - 1];
-            for (int i = 0; i < kEvents - 1; ++i) CUDA_CHECK(cudaEventElapsedTime(&e[i], ev[i], ev[i + 1]));
             const double e2e = ms_since(t0, t1);
             if (frame_idx >= args.warmup) {
-                const double vals[] = {ms_since(td0, td1), e[0], gpu_pre ? static_cast<double>(e[1]) : pre_cpu_ms,
-                                       e[2], e[3], e[4], ms_since(tq0, tq1), ms_since(tq1, t1), e2e};
-                for (size_t i = 0; i < stages.size(); ++i) stages[i].ms.push_back(vals[i]);
+                if (one_gpu_stage) {
+                    float gpu_ms = 0.0f;
+                    CUDA_CHECK(cudaEventElapsedTime(&gpu_ms, ev[0], ev[5]));
+                    const double vals[] = {ms_since(td0, td1), gpu_ms, ms_since(tq0, tq1), ms_since(tq1, t1), e2e};
+                    for (size_t i = 0; i < stages.size(); ++i) stages[i].ms.push_back(vals[i]);
+                } else {
+                    float e[kEvents - 1];
+                    for (int i = 0; i < kEvents - 1; ++i) CUDA_CHECK(cudaEventElapsedTime(&e[i], ev[i], ev[i + 1]));
+                    const double vals[] = {ms_since(td0, td1), e[0], gpu_pre ? static_cast<double>(e[1]) : pre_cpu_ms,
+                                           e[2], e[3], e[4], ms_since(tq0, tq1), ms_since(tq1, t1), e2e};
+                    for (size_t i = 0; i < stages.size(); ++i) stages[i].ms.push_back(vals[i]);
+                }
                 ++measured;
             }
 
@@ -444,8 +543,9 @@ int main(int argc, char** argv) {
         cudaDriverGetVersion(&drv);
         cudaRuntimeGetVersion(&rt);
 
-        std::printf("\n%d frames, %d warmup, %d measured, %dx%d, preprocess %s, %s\n", frame_idx, args.warmup, measured,
-                    src_w, src_h, args.preprocess.c_str(), upper.c_str());
+        std::printf("\n%d frames, %d warmup, %d measured, %dx%d, preprocess %s, %s, %d stream(s)%s\n", frame_idx,
+                    args.warmup, measured, src_w, src_h, args.preprocess.c_str(), upper.c_str(), args.streams,
+                    args.cuda_graph ? ", CUDA graph" : "");
         std::printf("%-12s %10s %10s %10s\n", "stage", "median ms", "p99 ms", "mean ms");
         nlohmann::json js_stages;
         for (const auto& s : stages) {
@@ -462,6 +562,9 @@ int main(int argc, char** argv) {
                 {"pipeline", "cpp_tensorrt"},
                 {"precision", args.precision},
                 {"preprocess", args.preprocess},
+                {"streams", args.streams},
+                {"cuda_graph", args.cuda_graph},
+                {"graph_captures", graph_captures},
                 {"source", fs::path(args.source).filename().string()},
                 {"frame_size", {src_w, src_h}},
                 {"frames_total", frame_idx},
@@ -473,8 +576,11 @@ int main(int argc, char** argv) {
                   {"b", {{"file", fs::path(args.engine_b).filename().string()}, {"io", eng_b.describe()}, {"onnx", meta_b.onnx}}}}},
                 {"stages_ms", js_stages},
                 {"timing",
-                 "end_to_end: frame in host memory to fused detections in host memory, excluding decode, drawing "
-                 "and encoding; GPU stages from cudaEvents on one stream, CPU stages from steady_clock"},
+                 std::string("end_to_end: frame in host memory to fused detections in host memory, excluding decode, "
+                             "drawing and encoding; ") +
+                     (one_gpu_stage ? "gpu: upload to outputs in host memory, cudaEvents around all GPU work"
+                                    : "GPU stages from cudaEvents on one stream") +
+                     ", CPU stages from steady_clock"},
                 {"env",
                  {{"gpu", prop.name},
                   {"cuda_runtime", rt},
@@ -487,7 +593,11 @@ int main(int argc, char** argv) {
             std::cout << "wrote " << args.json << "\n";
         }
 
+        if (graph_exec) cudaGraphExecDestroy(graph_exec);
         for (auto& e : ev) cudaEventDestroy(e);
+        cudaEventDestroy(ev_fork);
+        cudaEventDestroy(ev_join);
+        if (stream_b) cudaStreamDestroy(stream_b);
         cudaStreamDestroy(stream);
     } catch (const std::exception& e) {
         std::cerr << "error: " << e.what() << "\n";
