@@ -1,0 +1,4 @@
+ultralytics>=8.3.241
+opencv-python>=4.11
+numpy>=1.26
+coremltools>=9.0; sys_platform == "darwin"

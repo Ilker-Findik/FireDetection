@@ -179,3 +179,14 @@ cython_debug/
 #  refer to https://docs.cursor.com/context/ignore-files
 .cursorignore
 .cursorindexingignore
+# Project: weights, media and local tooling stay out of git
+*.pt
+*.mlpackage/
+*.onnx
+*.engine
+*.h5
+*.mp4
+runs/
+.DS_Store
+.vscode/
+*.slnx

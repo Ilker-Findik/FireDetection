@@ -149,7 +149,7 @@ def filter_oversized_smoke(boxes, scores, classes, model_ids, frame_shape,
     keep_indices = np.array(keep_indices, dtype=np.int32)
     return boxes[keep_indices], scores[keep_indices], classes[keep_indices], model_ids[keep_indices]
 
-def fuse_detections(boxes, scores, classes, model_ids, frame_shape, nms_iou=0.45, cross_class_iou=0.6):
+def fuse_detections(boxes, scores, classes, model_ids, frame_shape, smoke_class_id, nms_iou=0.45, cross_class_iou=0.6):
     """İki model çıktısını sınıf bazlı NMS ile birleştir, sonra fire/smoke çatışmasını çöz."""
     if len(boxes) == 0:
         return np.array([]), np.array([]), np.array([])
@@ -191,7 +191,7 @@ def fuse_detections(boxes, scores, classes, model_ids, frame_shape, nms_iou=0.45
     boxes_sel, scores_sel, classes_sel, model_ids_sel = filter_oversized_smoke(
         boxes_sel, scores_sel, classes_sel, model_ids_sel,
         frame_shape=frame_shape,
-        smoke_class_id=1,
+        smoke_class_id=smoke_class_id,
         max_area_ratio=0.80,
         min_score_to_keep=0.70,
     )
@@ -227,80 +227,67 @@ def fuse_detections(boxes, scores, classes, model_ids, frame_shape, nms_iou=0.45
     final_keep = np.array(final_keep, dtype=np.int32)
     return boxes_sel[final_keep], scores_sel[final_keep], classes_sel[final_keep]
 
-def run_detection(video_path, model_path='yolo26v2.pt'):
-    # İki model: yolo12 büyük alevler, yolo26 küçük alevler
-    model_small = YOLO(model_path)  # Küçük alevler için
-    model_large = YOLO('p2yolo12.pt')  # Büyük alevler için (best12.pt de olabilir)
-    
+def load_models(model_a='yolo26v2.mlpackage', model_b='p2yolo12.mlpackage'):
+    # İki model: yolo26 küçük alevler (640 px), p2yolo12 büyük alevler (416 px)
+    a = YOLO(model_a, task='detect')
+    b = YOLO(model_b, task='detect')
+    # Kaggle D-Fire modellerinde 0 = smoke, 1 = fire; sıra modelden okunur, elle yazılmaz.
+    if b.names != a.names:
+        raise ValueError(f"Modellerin sınıf sırası farklı: {a.names} / {b.names}")
+    smoke_id = next(k for k, v in a.names.items() if v == 'smoke')
+    return a, b, a.names, smoke_id
+
+
+def detect(frame, model_a, model_b, smoke_id, conf=0.25):
+    all_boxes, all_scores, all_classes, all_model_ids = [], [], [], []
+    for model_id, (model, imgsz) in enumerate(((model_a, 640), (model_b, 416))):
+        for result in model.predict(source=frame, imgsz=imgsz, conf=conf, verbose=False):
+            if result.boxes is not None and len(result.boxes) > 0:
+                b = result.boxes.xyxy.cpu().numpy()
+                all_boxes.extend(b)
+                all_scores.extend(result.boxes.conf.cpu().numpy())
+                all_classes.extend(result.boxes.cls.cpu().numpy().astype(int))
+                all_model_ids.extend([model_id] * len(b))
+
+    if len(all_boxes) == 0:
+        return np.zeros((0, 4)), np.zeros(0), np.zeros(0, dtype=int)
+    return fuse_detections(all_boxes, all_scores, all_classes, all_model_ids, frame.shape,
+                           smoke_class_id=smoke_id, nms_iou=0.45, cross_class_iou=0.6)
+
+
+def draw(frame, boxes, scores, classes, names, smoke_id):
+    for box, score, cls in zip(boxes, scores, classes):
+        x1, y1, x2, y2 = map(int, box)
+        color = (128, 0, 0) if cls == smoke_id else (0, 0, 255)  # Smoke: lacivert, Fire: kırmızı
+        cv2.rectangle(frame, (x1, y1), (x2, y2), color, 3)
+        cv2.putText(frame, f"{names[int(cls)]}: {score:.2f}", (x1, y1 - 10),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.7, color, 2)
+    return frame
+
+
+def run_detection(video_path, model_path='yolo26v2.mlpackage', large_model_path='p2yolo12.mlpackage'):
+    model_a, model_b, names, smoke_id = load_models(model_path, large_model_path)
     cap = cv2.VideoCapture(video_path)
-    class_names = model_small.names if hasattr(model_small, 'names') else {0: 'fire', 1: 'smoke'}
-    
     while cap.isOpened():
         ret, frame = cap.read()
         if not ret:
             break
-        
-        all_boxes = []
-        all_scores = []
-        all_classes = []
-        all_model_ids = []
-        
-        # Model 1: Küçük alevler (yolo26)
-        results1 = model_small.predict(source=frame, imgsz=640, conf=0.25, verbose=False)
-        for result in results1:
-            if result.boxes is not None and len(result.boxes) > 0:
-                b = result.boxes.xyxy.cpu().numpy()
-                s = result.boxes.conf.cpu().numpy()
-                c = result.boxes.cls.cpu().numpy().astype(int)
-                all_boxes.extend(b)
-                all_scores.extend(s)
-                all_classes.extend(c)
-                all_model_ids.extend([0] * len(b))
-        
-        # Model 2: Büyük alevler (yolo12) - düşük imgsz ile
-        results2 = model_large.predict(source=frame, imgsz=416, conf=0.25, verbose=False)
-        for result in results2:
-            if result.boxes is not None and len(result.boxes) > 0:
-                b = result.boxes.xyxy.cpu().numpy()
-                s = result.boxes.conf.cpu().numpy()
-                c = result.boxes.cls.cpu().numpy().astype(int)
-                all_boxes.extend(b)
-                all_scores.extend(s)
-                all_classes.extend(c)
-                all_model_ids.extend([1] * len(b))
-        
-        if len(all_boxes) > 0:
-            # Tüm box'ları NMS ile birleştir, sınıf çakışmasını çöz
-            merged_boxes, merged_scores, merged_classes = fuse_detections(
-                all_boxes, all_scores, all_classes,
-                all_model_ids,
-                frame.shape,
-                nms_iou=0.45,
-                cross_class_iou=0.6,
-            )
-            
-            # Çiz
-            for box, score, cls in zip(merged_boxes, merged_scores, merged_classes):
-                x1, y1, x2, y2 = map(int, box)
-                color = (128, 0, 0) if cls == 0 else (0, 0, 255)  # Fire: lacivert, Smoke: kırmızı
-                cv2.rectangle(frame, (x1, y1), (x2, y2), color, 3)
-                label = f"{class_names.get(int(cls), 'fire')}: {score:.2f}"
-                cv2.putText(frame, label, (x1, y1 - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.7, color, 2)
-        
-        cv2.imshow('Fire Detection', frame)
+        boxes, scores, classes = detect(frame, model_a, model_b, smoke_id)
+        cv2.imshow('Fire Detection', draw(frame, boxes, scores, classes, names, smoke_id))
         if cv2.waitKey(1) & 0xFF == ord('q'):
             break
-    
     cap.release()
     cv2.destroyAllWindows()
 
+
 if __name__ == "__main__":
-    run_detection("fire03.mp4", model_path='yolo26v2.pt')
+    import argparse
 
+    parser = argparse.ArgumentParser(description="Fire and smoke detection with two YOLO detectors")
+    parser.add_argument("--source", required=True, help="video file path or camera index")
+    parser.add_argument("--model-a", default="yolo26v2.mlpackage", help="detector A (640 px)")
+    parser.add_argument("--model-b", default="p2yolo12.mlpackage", help="detector B (416 px)")
+    args = parser.parse_args()
 
-# from ultralytics import YOLO
-# import torch
-
-
-# model=YOLO('yolo26v2.pt')
-# model.predict(source='fire03.mp4',imgsz=640,conf=0.25,show=True)
+    source = int(args.source) if args.source.isdigit() else args.source
+    run_detection(source, model_path=args.model_a, large_model_path=args.model_b)
