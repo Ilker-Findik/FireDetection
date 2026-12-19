@@ -169,6 +169,10 @@ def main():
     ap.add_argument("--out", default="results/eval_test.json")
     ap.add_argument("--dump", default="", help="optional JSON-lines file with every image's detections")
     ap.add_argument("--skip-detectors", action="store_true", help="skip the Ultralytics val() mAP runs")
+    ap.add_argument("--pipeline-only", action="store_true",
+                    help="score A, B and the fusion only, without the 640 px comparisons; needed for "
+                         "fixed-size TensorRT engines")
+    ap.add_argument("--precision", default="FP32", help="precision of the models, recorded in the output")
     args = ap.parse_args()
 
     root = Path(args.data_root)
@@ -186,7 +190,8 @@ def main():
     out = {"split": args.split, "conf": args.conf, "detectors": {},
            "env": {"ultralytics": ultralytics.__version__, "torch": torch.__version__,
                    "device": torch.cuda.get_device_name(0) if args.device != "cpu" else platform.processor(),
-                   "precision": "FP32"}}
+                   "precision": args.precision},
+           "models": {"a": Path(args.model_a).name, "b": Path(args.model_b).name}}
     runs = [("detector A, 640 px", args.model_a, 640), ("detector B, 416 px", args.model_b, 416),
             ("detector B, 640 px", args.model_b, 640)]
     if args.baseline and Path(args.baseline).exists():
@@ -196,8 +201,8 @@ def main():
         print(name, out["detectors"][name])
 
     images = sorted((root / "data" / args.split / "images").glob("*.jpg"))
-    singles = [("detector B, 640 px", model_b, 640)]
-    if args.baseline and Path(args.baseline).exists():
+    singles = [] if args.pipeline_only else [("detector B, 640 px", model_b, 640)]
+    if args.baseline and Path(args.baseline).exists() and not args.pipeline_only:
         baseline = YOLO(args.baseline)
         if baseline.names != model_a.names:
             raise ValueError(f"class order differs: baseline {baseline.names}, A {model_a.names}")

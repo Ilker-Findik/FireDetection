@@ -1,0 +1,264 @@
+{
+  "timing_flags": [
+    "--warmUp=2000",
+    "--duration=20"
+  ],
+  "runs": [
+    {
+      "engines": "fire_trt",
+      "detector": "a",
+      "precision": "fp16",
+      "cuda_graph": false,
+      "engine": "detector_a_640_fp16.engine",
+      "gpu_compute_ms": {
+        "min": 2.49219,
+        "max": 9.68555,
+        "mean": 3.02113,
+        "median": 2.96191,
+        "p90": 3.29932,
+        "p95": 3.43213,
+        "p99": 4.17969
+      }
+    },
+    {
+      "engines": "fire_trt",
+      "detector": "a",
+      "precision": "fp16",
+      "cuda_graph": true,
+      "engine": "detector_a_640_fp16.engine",
+      "gpu_compute_ms": {
+        "min": 0.988281,
+        "max": 1.0918,
+        "mean": 0.994737,
+        "median": 0.994141,
+        "p90": 0.99707,
+        "p95": 0.998047,
+        "p99": 1.0
+      }
+    },
+    {
+      "engines": "fire_trt",
+      "detector": "b",
+      "precision": "fp16",
+      "cuda_graph": false,
+      "engine": "detector_b_416_fp16.engine",
+      "gpu_compute_ms": {
+        "min": 3.91357,
+        "max": 8.39551,
+        "mean": 4.70681,
+        "median": 4.67578,
+        "p90": 5.05762,
+        "p95": 5.1958,
+        "p99": 5.8125
+      }
+    },
+    {
+      "engines": "fire_trt",
+      "detector": "b",
+      "precision": "fp16",
+      "cuda_graph": true,
+      "engine": "detector_b_416_fp16.engine",
+      "gpu_compute_ms": {
+        "min": 1.24902,
+        "max": 2.03418,
+        "mean": 1.29217,
+        "median": 1.25439,
+        "p90": 1.26172,
+        "p95": 1.6582,
+        "p99": 1.66699
+      }
+    },
+    {
+      "engines": "ultralytics",
+      "detector": "a",
+      "precision": "fp16",
+      "cuda_graph": false,
+      "engine": "detector_a_ultra_fp16.engine",
+      "gpu_compute_ms": {
+        "min": 2.46484,
+        "max": 9.26367,
+        "mean": 2.97831,
+        "median": 2.92383,
+        "p90": 3.25586,
+        "p95": 3.35181,
+        "p99": 4.04102
+      }
+    },
+    {
+      "engines": "ultralytics",
+      "detector": "a",
+      "precision": "fp16",
+      "cuda_graph": true,
+      "engine": "detector_a_ultra_fp16.engine",
+      "gpu_compute_ms": {
+        "min": 0.943359,
+        "max": 1.09082,
+        "mean": 0.94913,
+        "median": 0.949219,
+        "p90": 0.951172,
+        "p95": 0.951172,
+        "p99": 0.954102
+      }
+    },
+    {
+      "engines": "ultralytics",
+      "detector": "b",
+      "precision": "fp16",
+      "cuda_graph": false,
+      "engine": "detector_b_ultra_fp16.engine",
+      "gpu_compute_ms": {
+        "min": 3.99316,
+        "max": 15.1758,
+        "mean": 4.80869,
+        "median": 4.75586,
+        "p90": 5.15625,
+        "p95": 5.35205,
+        "p99": 6.96094
+      }
+    },
+    {
+      "engines": "ultralytics",
+      "detector": "b",
+      "precision": "fp16",
+      "cuda_graph": true,
+      "engine": "detector_b_ultra_fp16.engine",
+      "gpu_compute_ms": {
+        "min": 1.30273,
+        "max": 2.07422,
+        "mean": 1.34547,
+        "median": 1.30859,
+        "p90": 1.31592,
+        "p95": 1.70508,
+        "p99": 1.71777
+      }
+    },
+    {
+      "engines": "fire_trt",
+      "detector": "a",
+      "precision": "fp32",
+      "cuda_graph": false,
+      "engine": "detector_a_640_fp32.engine",
+      "gpu_compute_ms": {
+        "min": 3.14844,
+        "max": 9.66992,
+        "mean": 3.73658,
+        "median": 3.7168,
+        "p90": 4.02734,
+        "p95": 4.10742,
+        "p99": 4.34668
+      }
+    },
+    {
+      "engines": "fire_trt",
+      "detector": "a",
+      "precision": "fp32",
+      "cuda_graph": true,
+      "engine": "detector_a_640_fp32.engine",
+      "gpu_compute_ms": {
+        "min": 1.81226,
+        "max": 2.62402,
+        "mean": 1.85545,
+        "median": 1.82373,
+        "p90": 1.83008,
+        "p95": 2.26172,
+        "p99": 2.27441
+      }
+    },
+    {
+      "engines": "fire_trt",
+      "detector": "b",
+      "precision": "fp32",
+      "cuda_graph": false,
+      "engine": "detector_b_416_fp32.engine",
+      "gpu_compute_ms": {
+        "min": 4.54858,
+        "max": 8.71484,
+        "mean": 5.45914,
+        "median": 5.45508,
+        "p90": 5.85156,
+        "p95": 6.00049,
+        "p99": 6.56836
+      }
+    },
+    {
+      "engines": "fire_trt",
+      "detector": "b",
+      "precision": "fp32",
+      "cuda_graph": true,
+      "engine": "detector_b_416_fp32.engine",
+      "gpu_compute_ms": {
+        "min": 2.19141,
+        "max": 2.96436,
+        "mean": 2.26529,
+        "median": 2.19946,
+        "p90": 2.59766,
+        "p95": 2.60547,
+        "p99": 2.6145
+      }
+    },
+    {
+      "engines": "ultralytics",
+      "detector": "a",
+      "precision": "fp32",
+      "cuda_graph": false,
+      "engine": "detector_a_ultra_fp32.engine",
+      "gpu_compute_ms": {
+        "min": 3.13037,
+        "max": 10.9561,
+        "mean": 3.73546,
+        "median": 3.69727,
+        "p90": 4.03076,
+        "p95": 4.14648,
+        "p99": 4.70508
+      }
+    },
+    {
+      "engines": "ultralytics",
+      "detector": "a",
+      "precision": "fp32",
+      "cuda_graph": true,
+      "engine": "detector_a_ultra_fp32.engine",
+      "gpu_compute_ms": {
+        "min": 1.88525,
+        "max": 2.70117,
+        "mean": 1.93611,
+        "median": 1.89844,
+        "p90": 1.93164,
+        "p95": 2.32227,
+        "p99": 2.38428
+      }
+    },
+    {
+      "engines": "ultralytics",
+      "detector": "b",
+      "precision": "fp32",
+      "cuda_graph": false,
+      "engine": "detector_b_ultra_fp32.engine",
+      "gpu_compute_ms": {
+        "min": 4.47949,
+        "max": 16.8476,
+        "mean": 5.38469,
+        "median": 5.36084,
+        "p90": 5.73535,
+        "p95": 5.88281,
+        "p99": 6.58398
+      }
+    },
+    {
+      "engines": "ultralytics",
+      "detector": "b",
+      "precision": "fp32",
+      "cuda_graph": true,
+      "engine": "detector_b_ultra_fp32.engine",
+      "gpu_compute_ms": {
+        "min": 2.08252,
+        "max": 2.97461,
+        "mean": 2.16931,
+        "median": 2.09766,
+        "p90": 2.50586,
+        "p95": 2.51294,
+        "p99": 2.52539
+      }
+    }
+  ]
+}

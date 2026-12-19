@@ -1,0 +1,44 @@
+{
+  "reference": "py_fp32.jsonl",
+  "test": "py_ultra_trt_fp16.jsonl",
+  "iou": 0.9,
+  "stages": {
+    "a": {
+      "reference_detections": 7085,
+      "test_detections": 7096,
+      "matched": 7062,
+      "matched_share": 0.9959805373386926,
+      "changed_share": 0.004019462661307371,
+      "frames": 3268,
+      "identical_frames": 3234,
+      "identical_frame_share": 0.9895960832313342,
+      "score_abs_diff_mean": 0.0009067530412236411,
+      "score_abs_diff_max": 0.0069994330406188965
+    },
+    "b": {
+      "reference_detections": 7994,
+      "test_detections": 7997,
+      "matched": 7979,
+      "matched_share": 0.9979363391907948,
+      "changed_share": 0.00206366080920517,
+      "frames": 3268,
+      "identical_frames": 3245,
+      "identical_frame_share": 0.9929620563035496,
+      "score_abs_diff_mean": 0.0008116418488537523,
+      "score_abs_diff_max": 0.007011592388153076
+    },
+    "fused": {
+      "reference_detections": 6268,
+      "test_detections": 6279,
+      "matched": 6248,
+      "matched_share": 0.9959352833346616,
+      "changed_share": 0.004064716665338364,
+      "frames": 3268,
+      "identical_frames": 3233,
+      "identical_frame_share": 0.9892900856793145,
+      "score_abs_diff_mean": 0.0006888780156186234,
+      "score_abs_diff_max": 0.005533576011657715
+    }
+  },
+  "frames_with_identical_input": 3268
+}

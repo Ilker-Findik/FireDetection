@@ -1,0 +1,140 @@
+{
+  "tensorrt": "10.16.1.11",
+  "ultralytics": "8.4.249",
+  "torch": "2.11.0+cu128",
+  "gpu": "NVIDIA GeForce RTX 3070 Ti Laptop GPU",
+  "engines": {
+    "detector_a_ultra_fp32.engine": {
+      "source": "detector_a_yolo26n.pt",
+      "imgsz": 640,
+      "precision": "fp32",
+      "end2end": false,
+      "names": {
+        "0": "smoke",
+        "1": "fire"
+      },
+      "io": {
+        "images": {
+          "mode": "input",
+          "shape": [
+            1,
+            3,
+            640,
+            640
+          ],
+          "dtype": "DataType.FLOAT"
+        },
+        "output0": {
+          "mode": "output",
+          "shape": [
+            1,
+            6,
+            8400
+          ],
+          "dtype": "DataType.FLOAT"
+        }
+      },
+      "bytes": 12088636,
+      "export_seconds": 112.6
+    },
+    "detector_a_ultra_fp16.engine": {
+      "source": "detector_a_yolo26n.pt",
+      "imgsz": 640,
+      "precision": "fp16",
+      "end2end": false,
+      "names": {
+        "0": "smoke",
+        "1": "fire"
+      },
+      "io": {
+        "images": {
+          "mode": "input",
+          "shape": [
+            1,
+            3,
+            640,
+            640
+          ],
+          "dtype": "DataType.FLOAT"
+        },
+        "output0": {
+          "mode": "output",
+          "shape": [
+            1,
+            6,
+            8400
+          ],
+          "dtype": "DataType.FLOAT"
+        }
+      },
+      "bytes": 8347810,
+      "export_seconds": 320.1
+    },
+    "detector_b_ultra_fp32.engine": {
+      "source": "detector_b_yolo12n_p2.pt",
+      "imgsz": 416,
+      "precision": "fp32",
+      "end2end": false,
+      "names": {
+        "0": "smoke",
+        "1": "fire"
+      },
+      "io": {
+        "images": {
+          "mode": "input",
+          "shape": [
+            1,
+            3,
+            416,
+            416
+          ],
+          "dtype": "DataType.FLOAT"
+        },
+        "output0": {
+          "mode": "output",
+          "shape": [
+            1,
+            6,
+            14365
+          ],
+          "dtype": "DataType.FLOAT"
+        }
+      },
+      "bytes": 13775583,
+      "export_seconds": 100.3
+    },
+    "detector_b_ultra_fp16.engine": {
+      "source": "detector_b_yolo12n_p2.pt",
+      "imgsz": 416,
+      "precision": "fp16",
+      "end2end": false,
+      "names": {
+        "0": "smoke",
+        "1": "fire"
+      },
+      "io": {
+        "images": {
+          "mode": "input",
+          "shape": [
+            1,
+            3,
+            416,
+            416
+          ],
+          "dtype": "DataType.FLOAT"
+        },
+        "output0": {
+          "mode": "output",
+          "shape": [
+            1,
+            6,
+            14365
+          ],
+          "dtype": "DataType.FLOAT"
+        }
+      },
+      "bytes": 10093093,
+      "export_seconds": 292.1
+    }
+  }
+}

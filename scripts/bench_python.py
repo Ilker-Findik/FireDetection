@@ -1,4 +1,7 @@
-"""Time the Python + PyTorch pipeline (main.py) on a video, under the same rules as fire_trt.
+"""Time the Python pipeline (main.py) on a video, under the same rules as fire_trt.
+
+The models are .pt files (PyTorch) by default; Ultralytics TensorRT engines (.engine) run through
+the same code, with --pipeline and --precision naming the run in the JSON file.
 
 End-to-end time per frame runs from the decoded frame in host memory to the fused detections
 in host memory (both detectors, NMS, fusion), with torch.cuda.synchronize() before the clock
@@ -10,6 +13,8 @@ records itself (Results.speed, synchronized on the GPU), and the fusion; "predic
 of the two predict calls (source setup, Results objects).
 
     python scripts/bench_python.py --source demo.mp4 --json results/latency_python.json
+    python scripts/bench_python.py --source demo.mp4 --model-a a.engine --model-b b.engine \
+        --pipeline python_ultralytics_trt --precision fp16 --json results/bench_python_trt_fp16.json
 """
 
 import argparse
@@ -50,6 +55,8 @@ def main():
     ap.add_argument("--min-frames", type=int, default=500)
     ap.add_argument("--json", default="")
     ap.add_argument("--dump", default="")
+    ap.add_argument("--pipeline", default="python_pytorch", help="name of the run in the JSON file")
+    ap.add_argument("--precision", default="fp32", help="precision of the models, recorded in the JSON file")
     args = ap.parse_args()
 
     model_a, model_b, names, smoke_id = load_models(args.model_a, args.model_b)
@@ -109,8 +116,8 @@ def main():
         print(f"{k:12s} median {v['median_ms']:.3f} ms  p99 {v['p99_ms']:.3f} ms  mean {v['mean_ms']:.3f} ms")
     if args.json:
         out = {
-            "pipeline": "python_pytorch",
-            "precision": "fp32",
+            "pipeline": args.pipeline,
+            "precision": args.precision,
             "source": Path(args.source).name,
             "frame_size": list(size),
             "frames_total": frame_idx,
@@ -125,7 +132,8 @@ def main():
             "env": {"gpu": torch.cuda.get_device_name(0), "torch": torch.__version__, "cuda": torch.version.cuda,
                     "cudnn": torch.backends.cudnn.version(), "ultralytics": ultralytics.__version__,
                     "opencv": cv2.__version__, "cudnn_allow_tf32": torch.backends.cudnn.allow_tf32,
-                    "matmul_allow_tf32": torch.backends.cuda.matmul.allow_tf32},
+                    "matmul_allow_tf32": torch.backends.cuda.matmul.allow_tf32,
+                    "tensorrt": sys.modules["tensorrt"].__version__ if "tensorrt" in sys.modules else None},
         }
         Path(args.json).parent.mkdir(parents=True, exist_ok=True)
         Path(args.json).write_text(json.dumps(out, indent=2) + "\n")
