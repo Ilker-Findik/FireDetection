@@ -266,13 +266,43 @@ def detect(frame, model_a, model_b, smoke_id, conf=0.25):
     return fuse(run_detectors(frame, model_a, model_b, conf), frame.shape, smoke_id)
 
 
-def draw(frame, boxes, scores, classes, names, smoke_id):
+SMOKE_COLOR, FIRE_COLOR = (255, 200, 0), (0, 0, 255)  # BGR: light blue for smoke, red for fire
+
+
+def overlaps(a, b):
+    return b is not None and a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+
+def draw(frame, boxes, scores, classes, names, smoke_id, caption=""):
+    """Boxes with filled labels, and an optional caption in the top-left corner. Line width and
+    text size follow the frame width. A label that would leave the frame or cover the caption
+    goes inside its box, at the top left. Same drawing as draw() in cpp/src/main.cpp."""
+    h, w = frame.shape[:2]
+    s = w / 1280
+    thick = max(2, round(4 * s))
+    font, font_scale, font_thick = cv2.FONT_HERSHEY_SIMPLEX, 1.25 * s, max(1, round(2 * s))
+    pad = max(2, round(6 * s))
+    cap = None
+    if caption:
+        (cw, ch), cbase = cv2.getTextSize(caption, font, font_scale, font_thick)
+        cap = (0, 0, cw + 2 * pad, ch + cbase + 2 * pad)
     for box, score, cls in zip(boxes, scores, classes):
         x1, y1, x2, y2 = map(int, box)
-        color = (128, 0, 0) if cls == smoke_id else (0, 0, 255)  # smoke: navy, fire: red
-        cv2.rectangle(frame, (x1, y1), (x2, y2), color, 3)
-        cv2.putText(frame, f"{names[int(cls)]}: {score:.2f}", (x1, y1 - 10),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.7, color, 2)
+        color, ink = (SMOKE_COLOR, (0, 0, 0)) if cls == smoke_id else (FIRE_COLOR, (255, 255, 255))
+        cv2.rectangle(frame, (x1, y1), (x2, y2), color, thick)
+        text = f"{names[int(cls)]}: {score:.2f}"
+        (tw, th), base = cv2.getTextSize(text, font, font_scale, font_thick)
+        lw, lh = tw + 2 * pad, th + base + 2 * pad
+        lx, ly = min(max(x1, 0), w - lw), y1 - lh  # above the box
+        if ly < 0 or overlaps((lx, ly, lx + lw, ly + lh), cap):
+            ly = max(y1, 0)  # inside the box
+            if overlaps((lx, ly, lx + lw, ly + lh), cap):
+                ly = cap[3]
+        cv2.rectangle(frame, (lx, ly), (lx + lw - 1, ly + lh - 1), color, cv2.FILLED)  # same pixels as cv::Rect
+        cv2.putText(frame, text, (lx + pad, ly + pad + th), font, font_scale, ink, font_thick, cv2.LINE_AA)
+    if cap is not None:
+        cv2.rectangle(frame, (cap[0], cap[1]), (cap[2] - 1, cap[3] - 1), (0, 0, 0), cv2.FILLED)
+        cv2.putText(frame, caption, (pad, pad + ch), font, font_scale, (255, 255, 255), font_thick, cv2.LINE_AA)
     return frame
 
 

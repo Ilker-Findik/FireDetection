@@ -42,18 +42,19 @@ using fire::Detection;
 namespace {
 
 struct Args {
-    std::string source, out, engine_a, engine_b, precision, preprocess = "gpu", json, dump;
+    std::string source, out, engine_a, engine_b, precision, preprocess = "gpu", json, dump, overlay_text;
     int warmup = 50, min_frames = 500, max_frames = 0;
     float conf = 0.25f;
-    bool show = false;
+    bool show = false, overlay_set = false;
 };
 
 void usage() {
     std::cerr << "usage: fire_trt --source <video|image dir> --engine-a <a.engine> --engine-b <b.engine>\n"
                  "                --precision <fp32|fp16|int8> [--out annotated.mp4] [--json latency.json]\n"
                  "                [--dump detections.jsonl] [--preprocess gpu|cpu] [--warmup 50]\n"
-                 "                [--min-frames 500] [--max-frames N] [--conf 0.25] [--show]\n"
-                 "--show plays a video in a window at its own frame rate (q or Esc quits) and does not replay it\n";
+                 "                [--min-frames 500] [--max-frames N] [--conf 0.25] [--show] [--overlay-text TEXT]\n"
+                 "--show plays a video in a window at its own frame rate (q or Esc quits) and does not replay it\n"
+                 "--overlay-text replaces the latency caption of --show and --out; an empty text draws none\n";
 }
 
 Args parse_args(int argc, char** argv) {
@@ -78,6 +79,10 @@ Args parse_args(int argc, char** argv) {
         else if (k == "--min-frames") a.min_frames = std::stoi(v);
         else if (k == "--max-frames") a.max_frames = std::stoi(v);
         else if (k == "--conf") a.conf = std::stof(v);
+        else if (k == "--overlay-text") {
+            a.overlay_text = v;
+            a.overlay_set = true;
+        }
         else throw std::runtime_error("unknown option " + k);
     }
     if (a.source.empty() || a.engine_a.empty() || a.engine_b.empty() || a.precision.empty())
@@ -192,21 +197,48 @@ nlohmann::json dets_json(const std::vector<Detection>& dets) {
     return a;
 }
 
-// Same drawing as draw() in main.py, plus the latency label
+// Same drawing as draw() in main.py: boxes with filled labels and an optional caption in the
+// top-left corner. Line width and text size follow the frame width. A label that would leave the
+// frame or cover the caption goes inside its box, at the top left.
 void draw(cv::Mat& img, const std::vector<Detection>& dets, const fire::ModelMeta& meta, int smoke_id,
-          const std::string& label) {
+          const std::string& caption) {
+    const double s = img.cols / 1280.0;
+    const int thick = std::max(2, static_cast<int>(std::lround(4 * s)));
+    const int font = cv::FONT_HERSHEY_SIMPLEX, font_thick = std::max(1, static_cast<int>(std::lround(2 * s)));
+    const double font_scale = 1.25 * s;
+    const int pad = std::max(2, static_cast<int>(std::lround(6 * s)));
+    cv::Rect cap;  // empty without a caption
+    cv::Size cs;
+    if (!caption.empty()) {
+        int cbase = 0;
+        cs = cv::getTextSize(caption, font, font_scale, font_thick, &cbase);
+        cap = cv::Rect(0, 0, cs.width + 2 * pad, cs.height + cbase + 2 * pad);
+    }
+    const cv::Scalar smoke_color(255, 200, 0), fire_color(0, 0, 255);  // BGR: light blue, red
     for (const auto& d : dets) {
-        const cv::Scalar color = d.cls == smoke_id ? cv::Scalar(128, 0, 0) : cv::Scalar(0, 0, 255);
+        const bool smoke = d.cls == smoke_id;
+        const cv::Scalar color = smoke ? smoke_color : fire_color;
+        const cv::Scalar ink = smoke ? cv::Scalar(0, 0, 0) : cv::Scalar(255, 255, 255);
         const int x1 = static_cast<int>(d.x1), y1 = static_cast<int>(d.y1);
-        cv::rectangle(img, {x1, y1}, {static_cast<int>(d.x2), static_cast<int>(d.y2)}, color, 3);
+        cv::rectangle(img, {x1, y1}, {static_cast<int>(d.x2), static_cast<int>(d.y2)}, color, thick);
         char text[64];
         std::snprintf(text, sizeof(text), "%s: %.2f", meta.names.at(d.cls).c_str(), d.score);
-        cv::putText(img, text, {x1, y1 - 10}, cv::FONT_HERSHEY_SIMPLEX, 0.7, color, 2);
+        int base = 0;
+        const cv::Size ts = cv::getTextSize(text, font, font_scale, font_thick, &base);
+        const int lw = ts.width + 2 * pad, lh = ts.height + base + 2 * pad;
+        cv::Rect lab(std::min(std::max(x1, 0), img.cols - lw), y1 - lh, lw, lh);  // above the box
+        if (lab.y < 0 || (lab & cap).area() > 0) {
+            lab.y = std::max(y1, 0);  // inside the box
+            if ((lab & cap).area() > 0) lab.y = cap.y + cap.height;
+        }
+        cv::rectangle(img, lab, color, cv::FILLED);
+        cv::putText(img, text, {lab.x + pad, lab.y + pad + ts.height}, font, font_scale, ink, font_thick, cv::LINE_AA);
     }
-    int base = 0;
-    const cv::Size ts = cv::getTextSize(label, cv::FONT_HERSHEY_SIMPLEX, 0.8, 2, &base);
-    cv::rectangle(img, {0, 0}, {ts.width + 20, ts.height + base + 20}, cv::Scalar(0, 0, 0), cv::FILLED);
-    cv::putText(img, label, {10, ts.height + 10}, cv::FONT_HERSHEY_SIMPLEX, 0.8, cv::Scalar(255, 255, 255), 2);
+    if (!caption.empty()) {
+        cv::rectangle(img, cap, cv::Scalar(0, 0, 0), cv::FILLED);
+        cv::putText(img, caption, {pad, pad + cs.height}, font, font_scale, cv::Scalar(255, 255, 255), font_thick,
+                    cv::LINE_AA);
+    }
 }
 
 struct Stage {
@@ -380,7 +412,7 @@ int main(int argc, char** argv) {
                     std::snprintf(label, sizeof(label), "TensorRT %s  %.1f ms/frame  %.0f FPS", upper.c_str(), med,
                                   1000.0 / med);
                     cv::Mat vis = frame.clone();
-                    draw(vis, fused, meta_a, smoke_id, label);
+                    draw(vis, fused, meta_a, smoke_id, args.overlay_set ? args.overlay_text : std::string(label));
                     const double fps = src.fps() > 0 ? src.fps() : 30.0;
                     if (!args.out.empty()) {
                         if (!writer.isOpened() &&

@@ -2,7 +2,7 @@
 
 ![The C++ TensorRT FP16 pipeline on a wildfire video](assets/demo.gif)
 
-<sub>fire03.mp4 annotated by the C++ TensorRT FP16 pipeline. Red: fire, blue: smoke. The time in the corner comes from the run that also drew and encoded this video; the benchmark runs below measure the pipeline without drawing or encoding.</sub>
+<sub>fire03.mp4 annotated by the C++ TensorRT FP16 pipeline. Red: fire, light blue: smoke.</sub>
 
 **A two-detector YOLO pipeline for fire and smoke, ported from Python to a C++ TensorRT program with a CUDA preprocessing kernel. On a laptop RTX 3070 Ti it runs in 8.2 ms per frame instead of 48.7 ms, and FP16 changes 0.30% of its final detections. Every number on this page was measured on that machine and is generated from the files in [`results/`](results).**
 
@@ -408,7 +408,7 @@ cpp/build/fire_trt --source video.mp4 --engine-a models/detector_a_640_fp16.engi
     --engine-b models/detector_b_416_fp16.engine --precision fp16 --show
 ```
 
-`--show` plays the video in a window at its own frame rate (q quits); `--out annotated.mp4` writes it to a file instead; `--json` and `--dump` write the latency and the detections used throughout this page. With OpenCV from vcpkg on Windows, MP4 files are read through OpenCV's FFmpeg plugin DLL. CMake copies it next to the program when `-DOPENCV_FFMPEG_PLUGIN=<path to opencv_videoio_ffmpeg*.dll>` is given; the DLL ships with `opencv-python`.
+`--show` plays the video in a window at its own frame rate (q quits); `--out annotated.mp4` writes it to a file instead; `--overlay-text` replaces the latency caption in the corner (the GIF above uses `--overlay-text "C++ TensorRT FP16"`); `--json` and `--dump` write the latency and the detections used throughout this page. With OpenCV from vcpkg on Windows, MP4 files are read through OpenCV's FFmpeg plugin DLL. CMake copies it next to the program when `-DOPENCV_FFMPEG_PLUGIN=<path to opencv_videoio_ffmpeg*.dll>` is given; the DLL ships with `opencv-python`.
 
 The Python pipeline runs on its own as well: `python main.py --source video.mp4`.
 
