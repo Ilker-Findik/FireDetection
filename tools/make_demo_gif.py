@@ -29,8 +29,8 @@ def main():
     ap.add_argument("--width", type=int, default=720)
     ap.add_argument("--label", default="", help="text drawn in the top-left corner")
     ap.add_argument("--no-detect", action="store_true")
-    ap.add_argument("--model-a", default="yolo26v2.pt")
-    ap.add_argument("--model-b", default="p2yolo12.pt")
+    ap.add_argument("--model-a", default="models/detector_a_yolo26n.pt")
+    ap.add_argument("--model-b", default="models/detector_b_yolo12n_p2.pt")
     args = ap.parse_args()
 
     model_a = model_b = names = smoke_id = None

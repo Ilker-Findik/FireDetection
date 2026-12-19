@@ -1,0 +1,372 @@
+{
+  "split": "test",
+  "n_images": 4306,
+  "n_boot": 2000,
+  "seed": 0,
+  "n_blocks": 218,
+  "block_size": 20,
+  "value": {
+    "f1": {
+      "python:fused": 0.7161458333333334,
+      "python:baseline": 0.7226742476227821,
+      "python:a": 0.7130399919815575,
+      "python:b": 0.6964140179299103,
+      "python:fused_no_filter": 0.7168716871687169,
+      "python:b_640": 0.7218638682969096,
+      "sahi_greedy:det": 0.677663757552508,
+      "sahi_nms:det": 0.6458703187082594,
+      "cpp_fp32:fused": 0.7171322719535396,
+      "cpp_fp16:fused": 0.7160741111667501
+    },
+    "recall_small": {
+      "python:fused": 0.4525904203323558,
+      "python:baseline": 0.4838709677419355,
+      "python:a": 0.45356793743890517,
+      "python:b": 0.3304007820136852,
+      "python:fused_no_filter": 0.4525904203323558,
+      "python:b_640": 0.4946236559139785,
+      "sahi_greedy:det": 0.4496578690127077,
+      "sahi_nms:det": 0.509286412512219,
+      "cpp_fp32:fused": 0.45356793743890517,
+      "cpp_fp16:fused": 0.45356793743890517
+    }
+  },
+  "counts": {
+    "python:fused": {
+      "f1": [
+        3575,
+        1216,
+        1618
+      ],
+      "recall_small": [
+        463,
+        1023
+      ]
+    },
+    "python:baseline": {
+      "f1": [
+        3686,
+        1322,
+        1507
+      ],
+      "recall_small": [
+        495,
+        1023
+      ]
+    },
+    "python:a": {
+      "f1": [
+        3557,
+        1227,
+        1636
+      ],
+      "recall_small": [
+        464,
+        1023
+      ]
+    },
+    "python:b": {
+      "f1": [
+        3418,
+        1205,
+        1775
+      ],
+      "recall_small": [
+        338,
+        1023
+      ]
+    },
+    "python:fused_no_filter": {
+      "f1": [
+        3584,
+        1222,
+        1609
+      ],
+      "recall_small": [
+        463,
+        1023
+      ]
+    },
+    "python:b_640": {
+      "f1": [
+        3749,
+        1445,
+        1444
+      ],
+      "recall_small": [
+        506,
+        1023
+      ]
+    },
+    "sahi_greedy:det": {
+      "f1": [
+        3533,
+        1701,
+        1660
+      ],
+      "recall_small": [
+        460,
+        1023
+      ]
+    },
+    "sahi_nms:det": {
+      "f1": [
+        3820,
+        2816,
+        1373
+      ],
+      "recall_small": [
+        521,
+        1023
+      ]
+    },
+    "cpp_fp32:fused": {
+      "f1": [
+        3581,
+        1213,
+        1612
+      ],
+      "recall_small": [
+        464,
+        1023
+      ]
+    },
+    "cpp_fp16:fused": {
+      "f1": [
+        3575,
+        1217,
+        1618
+      ],
+      "recall_small": [
+        464,
+        1023
+      ]
+    }
+  },
+  "comparisons": [
+    {
+      "metric": "f1",
+      "group": "What the fusion adds",
+      "label": "fused pipeline vs the YOLOv12n baseline alone",
+      "test": "python:fused",
+      "reference": "python:baseline",
+      "difference": -0.006528414289448725,
+      "ci95_image": [
+        -0.016391887459712436,
+        0.0031910274517648065
+      ],
+      "ci95_block": [
+        -0.015360154455553452,
+        0.002797595384876672
+      ]
+    },
+    {
+      "metric": "f1",
+      "group": "What the fusion adds",
+      "label": "fused pipeline vs detector A alone",
+      "test": "python:fused",
+      "reference": "python:a",
+      "difference": 0.0031058413517758288,
+      "ci95_image": [
+        -0.005378890795797925,
+        0.011121867289343581
+      ],
+      "ci95_block": [
+        -0.005348393727564299,
+        0.011702929798148232
+      ]
+    },
+    {
+      "metric": "f1",
+      "group": "What the fusion adds",
+      "label": "fused pipeline vs detector B alone (416 px)",
+      "test": "python:fused",
+      "reference": "python:b",
+      "difference": 0.01973181540342306,
+      "ci95_image": [
+        0.011788115130911669,
+        0.027878895047963554
+      ],
+      "ci95_block": [
+        0.01033829622713155,
+        0.02932486288014352
+      ]
+    },
+    {
+      "metric": "f1",
+      "group": "What the fusion adds",
+      "label": "oversized-smoke filter, on vs off",
+      "test": "python:fused",
+      "reference": "python:fused_no_filter",
+      "difference": -0.0007258538353834831,
+      "ci95_image": [
+        -0.0016752371126907222,
+        7.944330379273429e-05
+      ],
+      "ci95_block": [
+        -0.001658000487009184,
+        0.00019008196537612578
+      ]
+    },
+    {
+      "metric": "f1",
+      "group": "Small objects: P2 head vs SAHI",
+      "label": "P2 head (detector B vs baseline, 640 px)",
+      "test": "python:b_640",
+      "reference": "python:baseline",
+      "difference": -0.0008103793258724679,
+      "ci95_image": [
+        -0.009673751919194954,
+        0.007620054193405347
+      ],
+      "ci95_block": [
+        -0.009376002996461213,
+        0.0075055274724826985
+      ]
+    },
+    {
+      "metric": "f1",
+      "group": "Small objects: P2 head vs SAHI",
+      "label": "SAHI on the baseline, GREEDYNMM merge",
+      "test": "sahi_greedy:det",
+      "reference": "python:baseline",
+      "difference": -0.045010490070274134,
+      "ci95_image": [
+        -0.05376540183606204,
+        -0.03638879507199119
+      ],
+      "ci95_block": [
+        -0.056472319247261996,
+        -0.03522934878207021
+      ]
+    },
+    {
+      "metric": "f1",
+      "group": "Small objects: P2 head vs SAHI",
+      "label": "SAHI on the baseline, NMS merge",
+      "test": "sahi_nms:det",
+      "reference": "python:baseline",
+      "difference": -0.0768039289145227,
+      "ci95_image": [
+        -0.08619394501572201,
+        -0.06775558162048564
+      ],
+      "ci95_block": [
+        -0.09233102337184598,
+        -0.06285887927510128
+      ]
+    },
+    {
+      "metric": "f1",
+      "group": "Small objects: P2 head vs SAHI",
+      "label": "detector B at 416 px instead of 640 px",
+      "test": "python:b",
+      "reference": "python:b_640",
+      "difference": -0.025449850366999316,
+      "ci95_image": [
+        -0.0354094083878708,
+        -0.015239804586656629
+      ],
+      "ci95_block": [
+        -0.037810266808623684,
+        -0.014404461905184128
+      ]
+    },
+    {
+      "metric": "f1",
+      "group": "Porting to TensorRT",
+      "label": "C++ TensorRT FP32 vs Python (fused)",
+      "test": "cpp_fp32:fused",
+      "reference": "python:fused",
+      "difference": 0.000986438620206198,
+      "ci95_image": [
+        0.00024928641410625616,
+        0.00194747075222785
+      ],
+      "ci95_block": [
+        0.0002434061249411007,
+        0.0018347526795039948
+      ]
+    },
+    {
+      "metric": "f1",
+      "group": "Porting to TensorRT",
+      "label": "TensorRT FP16 vs FP32 (fused)",
+      "test": "cpp_fp16:fused",
+      "reference": "cpp_fp32:fused",
+      "difference": -0.0010581607867894416,
+      "ci95_image": [
+        -0.002495045646557828,
+        0.00033098560498385403
+      ],
+      "ci95_block": [
+        -0.0025531060694985648,
+        0.00035336928162069386
+      ]
+    },
+    {
+      "metric": "recall_small",
+      "group": "Small-object recall",
+      "label": "P2 head vs baseline, both 640 px",
+      "test": "python:b_640",
+      "reference": "python:baseline",
+      "difference": 0.010752688172043001,
+      "ci95_image": [
+        -0.013388259526261548,
+        0.03435287365859054
+      ],
+      "ci95_block": [
+        -0.01661901270772237,
+        0.03575140380696426
+      ]
+    },
+    {
+      "metric": "recall_small",
+      "group": "Small-object recall",
+      "label": "SAHI NMS merge vs the baseline",
+      "test": "sahi_nms:det",
+      "reference": "python:baseline",
+      "difference": 0.025415444770283457,
+      "ci95_image": [
+        0.0010441637470034709,
+        0.05029646702794007
+      ],
+      "ci95_block": [
+        -0.0027026753029392343,
+        0.05205316498200873
+      ]
+    },
+    {
+      "metric": "recall_small",
+      "group": "Small-object recall",
+      "label": "SAHI NMS merge vs the P2 head at 640 px",
+      "test": "sahi_nms:det",
+      "reference": "python:b_640",
+      "difference": 0.014662756598240456,
+      "ci95_image": [
+        -0.014002112676056295,
+        0.045188196179181905
+      ],
+      "ci95_block": [
+        -0.017487399544757757,
+        0.04609087876383804
+      ]
+    },
+    {
+      "metric": "recall_small",
+      "group": "Small-object recall",
+      "label": "detector B at 416 px instead of 640 px",
+      "test": "python:b",
+      "reference": "python:b_640",
+      "difference": -0.16422287390029328,
+      "ci95_image": [
+        -0.1956316599926375,
+        -0.13405908639523337
+      ],
+      "ci95_block": [
+        -0.19348300432227292,
+        -0.13142810745632344
+      ]
+    }
+  ]
+}

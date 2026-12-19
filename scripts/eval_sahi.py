@@ -10,6 +10,11 @@ Recall is also split by ground-truth box area (COCO: small < 32^2, medium < 96^2
 Time per image covers inference and merging, with torch.cuda.synchronize, after 20 warmup images.
 
     python scripts/eval_sahi.py --data-root D:/dev/data/smoke-fire-detection-yolo --json results/sahi_vs_p2.json
+
+Other SAHI settings are added to the same file under their own key, for example:
+
+    python scripts/eval_sahi.py ... --configs baseline_sahi --postprocess NMS --match-metric IOU \
+        --sahi-key baseline_sahi_nms_iou --json results/sahi_vs_p2.json
 """
 
 import argparse
@@ -30,7 +35,7 @@ from ultralytics import YOLO
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from evaluate import add_counts, iou_matrix, read_labels, summarize  # noqa: E402
+from evaluate import add_counts, iou_matrix, read_labels, rows, summarize  # noqa: E402
 
 SIZES = {"small": (0, 32**2), "medium": (32**2, 96**2), "large": (96**2, float("inf"))}
 WARMUP = 20
@@ -60,14 +65,17 @@ def plain_predictor(weights, imgsz, conf):
     return run
 
 
-def sahi_predictor(weights, slice_size, overlap, conf, batch_size):
+def sahi_predictor(weights, slice_size, overlap, conf, batch_size, post):
     model = AutoDetectionModel.from_pretrained(model_type="ultralytics", model_path=weights,
                                                confidence_threshold=conf, device="cuda:0", image_size=slice_size)
 
     def run(bgr):
         res = get_sliced_prediction(np.ascontiguousarray(bgr[..., ::-1]), model, slice_height=slice_size,
                                     slice_width=slice_size, overlap_height_ratio=overlap,
-                                    overlap_width_ratio=overlap, batch_size=batch_size, verbose=0)
+                                    overlap_width_ratio=overlap, batch_size=batch_size, verbose=0,
+                                    perform_standard_pred=post["perform_standard_pred"],
+                                    postprocess_type=post["postprocess"], postprocess_match_metric=post["match_metric"],
+                                    postprocess_match_threshold=post["match_threshold"])
         preds = res.object_prediction_list
         if not preds:
             return np.zeros((0, 4), np.float32), np.zeros(0, np.float32), np.zeros(0, int)
@@ -78,7 +86,7 @@ def sahi_predictor(weights, slice_size, overlap, conf, batch_size):
     return run
 
 
-def evaluate(run, images, labels_dir, names):
+def evaluate(run, images, labels_dir, names, dump=None):
     totals = {k: [0, 0, 0] for k in names}
     size_found = {s: 0 for s in SIZES}
     size_total = {s: 0 for s in SIZES}
@@ -97,6 +105,8 @@ def evaluate(run, images, labels_dir, names):
             if (w, h) == (1280, 720):
                 times_720p.append(dt)
         add_counts(totals, boxes, scores, classes, gt_boxes, gt_cls)
+        if dump is not None:
+            dump.write(json.dumps({"file": p.name, "w": w, "h": h, "det": rows(boxes, scores, classes)}) + "\n")
         area = (gt_boxes[:, 2] - gt_boxes[:, 0]) * (gt_boxes[:, 3] - gt_boxes[:, 1])
         found = np.zeros(len(gt_boxes), bool)
         for k in names:
@@ -128,11 +138,20 @@ def main():
     ap.add_argument("--slice", type=int, default=640)
     ap.add_argument("--overlap", type=float, default=0.2)
     ap.add_argument("--sahi-batch", type=int, default=1)
+    ap.add_argument("--postprocess", default="GREEDYNMM", choices=["GREEDYNMM", "NMM", "NMS", "LSNMS"])
+    ap.add_argument("--match-metric", default="IOS", choices=["IOS", "IOU"])
+    ap.add_argument("--match-threshold", type=float, default=0.5)
+    ap.add_argument("--no-standard-pred", action="store_true", help="slices only, without the full-image pass")
+    ap.add_argument("--sahi-key", default="baseline_sahi", help="key of the SAHI result in the JSON file")
     ap.add_argument("--conf", type=float, default=0.25)
     ap.add_argument("--limit", type=int, default=0, help="N evenly spaced images only, for a quick check")
     ap.add_argument("--configs", nargs="+", default=["baseline", "baseline_sahi", "b_640", "b_416"])
     ap.add_argument("--json", default="")
+    ap.add_argument("--dump-dir", default="", help="optional folder for <config>.jsonl per-image detections")
     args = ap.parse_args()
+    post = {"slice": args.slice, "overlap": args.overlap, "batch_size": args.sahi_batch,
+            "perform_standard_pred": not args.no_standard_pred, "postprocess": args.postprocess,
+            "match_metric": args.match_metric, "match_threshold": args.match_threshold}
 
     root = Path(args.data_root)
     names = dict(enumerate(yaml.safe_load((root / "data.yaml").read_text())["names"]))
@@ -144,24 +163,42 @@ def main():
         images = images[:: max(1, len(images) // args.limit)][: args.limit]  # spread over the split
     labels = root / "data" / args.split / "labels"
 
-    sahi_name = f"YOLOv12n baseline + SAHI, {args.slice} px slices, overlap {args.overlap}"
+    sahi_name = (f"YOLOv12n baseline + SAHI, {args.slice} px slices, overlap {args.overlap}, "
+                 f"{args.postprocess} {args.match_metric} {args.match_threshold}"
+                 + (", slices only" if args.no_standard_pred else ""))
     configs = {
         "baseline": ("YOLOv12n baseline, 640 px", lambda: plain_predictor(args.baseline, 640, args.conf)),
         "baseline_sahi": (sahi_name, lambda: sahi_predictor(args.baseline, args.slice, args.overlap, args.conf,
-                                                            args.sahi_batch)),
+                                                            args.sahi_batch, post)),
         "b_640": ("detector B (YOLOv12n + P2), 640 px", lambda: plain_predictor(args.model_b, 640, args.conf)),
         "b_416": ("detector B (YOLOv12n + P2), 416 px", lambda: plain_predictor(args.model_b, 416, args.conf)),
     }
     out = {"split": args.split, "n_images": len(images), "conf": args.conf, "iou_match": 0.5,
-           "sahi": {"slice": args.slice, "overlap": args.overlap, "batch_size": args.sahi_batch,
-                    "perform_standard_pred": True, "postprocess": "GREEDYNMM, IOS 0.5"},
            "env": {"gpu": torch.cuda.get_device_name(0), "torch": torch.__version__,
                    "ultralytics": ultralytics.__version__, "sahi": sahi.__version__, "precision": "fp32"},
            "configs": {}}
+    if args.json and Path(args.json).exists():  # add to the results of earlier runs
+        old = json.loads(Path(args.json).read_text())
+        if (old["split"], old["n_images"], old["conf"]) != (out["split"], out["n_images"], out["conf"]):
+            raise SystemExit(f"{args.json} holds a different split, image count or conf")
+        out["configs"] = old["configs"]
     for key in args.configs:
         label, make = configs[key]
         print(label, flush=True)
-        res = evaluate(make(), images, labels, names)
+        is_sahi = key == "baseline_sahi"
+        if is_sahi:
+            key = args.sahi_key
+        dump = None
+        if args.dump_dir:
+            Path(args.dump_dir).mkdir(parents=True, exist_ok=True)
+            dump = open(Path(args.dump_dir) / f"{key}.jsonl", "w")
+        try:
+            res = evaluate(make(), images, labels, names, dump)
+        finally:
+            if dump is not None:
+                dump.close()
+        if is_sahi:
+            res = {"sahi": post, **res}
         out["configs"][key] = {"label": label, **res}
         a, tm = res["metrics"]["all"], res["time_per_image"]
         print(f"  P {a['precision']:.4f} R {a['recall']:.4f} F1 {a['f1']:.4f} | recall small "

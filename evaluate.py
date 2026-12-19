@@ -101,13 +101,24 @@ def summarize(totals, names):
     return out
 
 
+# dump keys follow the C++ dumps ("a", "b", "fused"), so scripts/eval_dump.py reads both
+DUMP_KEYS = {"detector A": "a", "detector B": "b", "fused": "fused", "fused, no smoke filter": "fused_no_filter",
+             "detector B, 640 px": "b_640", "YOLOv12n baseline, 640 px": "baseline"}
+
+
+def rows(boxes, scores, classes):
+    return [[float(b[0]), float(b[1]), float(b[2]), float(b[3]), float(s), int(c)]
+            for b, s, c in zip(np.asarray(boxes).reshape(-1, 4), scores, classes)]
+
+
 def predict(model, frame, size, conf, device):
     r = model.predict(frame, imgsz=size, conf=conf, verbose=False, device=device, rect=False)[0]
     return r.boxes.xyxy.cpu().numpy(), r.boxes.conf.cpu().numpy(), r.boxes.cls.cpu().numpy().astype(int)
 
 
-def pipeline_metrics(model_a, model_b, images, labels_dir, conf, device, singles=()):
-    """singles: extra (name, model, imgsz) detectors scored on their own, for comparison"""
+def pipeline_metrics(model_a, model_b, images, labels_dir, conf, device, singles=(), dump=None):
+    """singles: extra (name, model, imgsz) detectors scored on their own, for comparison;
+    dump: optional open text file that receives one JSON line of detections per image"""
     names = model_a.names
     smoke_id = next(k for k, v in names.items() if v == "smoke")
     configs = ["detector A", "detector B", "fused", "fused, no smoke filter"] + [n for n, _, _ in singles]
@@ -138,6 +149,10 @@ def pipeline_metrics(model_a, model_b, images, labels_dir, conf, device, singles
 
         for name, (b, s, c) in outputs.items():
             add_counts(totals[name], b, s, c, gt_boxes, gt_cls)
+        if dump is not None:
+            line = {"file": img_path.name, "w": w, "h": h}
+            line.update({DUMP_KEYS.get(n, n): rows(*o) for n, o in outputs.items()})
+            dump.write(json.dumps(line) + "\n")
 
     return {name: summarize(t, names) for name, t in totals.items()}
 
@@ -152,6 +167,8 @@ def main():
     ap.add_argument("--conf", type=float, default=0.25)
     ap.add_argument("--device", default="0" if torch.cuda.is_available() else "cpu")
     ap.add_argument("--out", default="results/eval_test.json")
+    ap.add_argument("--dump", default="", help="optional JSON-lines file with every image's detections")
+    ap.add_argument("--skip-detectors", action="store_true", help="skip the Ultralytics val() mAP runs")
     args = ap.parse_args()
 
     root = Path(args.data_root)
@@ -174,7 +191,7 @@ def main():
             ("detector B, 640 px", args.model_b, 640)]
     if args.baseline and Path(args.baseline).exists():
         runs.append(("YOLOv12n baseline, 640 px", args.baseline, 640))
-    for name, weights, size in runs:
+    for name, weights, size in ([] if args.skip_detectors else runs):
         out["detectors"][name] = detector_metrics(weights, size, data_yaml, args.split, args.device)
         print(name, out["detectors"][name])
 
@@ -185,8 +202,13 @@ def main():
         if baseline.names != model_a.names:
             raise ValueError(f"class order differs: baseline {baseline.names}, A {model_a.names}")
         singles.append(("YOLOv12n baseline, 640 px", baseline, 640))
-    out["pipeline"] = pipeline_metrics(model_a, model_b, images, root / "data" / args.split / "labels",
-                                       args.conf, args.device, singles)
+    dump = open(args.dump, "w") if args.dump else None
+    try:
+        out["pipeline"] = pipeline_metrics(model_a, model_b, images, root / "data" / args.split / "labels",
+                                           args.conf, args.device, singles, dump)
+    finally:
+        if dump is not None:
+            dump.close()
     out["n_images"] = len(images)
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out).write_text(json.dumps(out, indent=2))

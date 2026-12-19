@@ -169,7 +169,8 @@ def training():
 def sahi():
     d = load("sahi_vs_p2.json")
     rows = []
-    for c in d["configs"].values():
+    order = ["baseline", "baseline_sahi", "baseline_sahi_nms_iou", "b_640", "b_416"]
+    for c in [d["configs"][k] for k in order if k in d["configs"]]:
         a, r, t = c["metrics"]["all"], c["recall_by_size"], c["time_per_image_1280x720"]
         rows.append([c["label"], f"{a['precision']:.3f}", f"{a['recall']:.3f}", f"{a['f1']:.3f}",
                      f"{r['small']['recall']:.3f}", f"{r['medium']['recall']:.3f}", f"{r['large']['recall']:.3f}",
@@ -179,10 +180,38 @@ def sahi():
     return table(["Configuration", "Precision", "Recall", "F1", *head, "ms/image median (1280x720)", "p99"], rows)
 
 
+def ci(v):
+    return f"[{v[0]:+.4f}, {v[1]:+.4f}]"
+
+
+def bootstrap():
+    d = load("bootstrap_f1.json")
+    rows = []
+    for r in d["comparisons"]:
+        excl = r["ci95_block"][1] < 0 or r["ci95_block"][0] > 0
+        diff = f"{r['difference']:+.4f}"
+        rows.append([r["label"], "F1" if r["metric"] == "f1" else "recall, small objects",
+                     f"**{diff}**" if excl else diff, ci(r["ci95_block"]), ci(r["ci95_image"])])
+    return table(["Comparison (test minus reference)", "Metric", "Difference",
+                  f"95% CI, blocks of {d['block_size']} frames", "95% CI, single images"], rows)
+
+
+def operating_points():
+    d = load("operating_points.json")
+    rows = []
+    for c in d["configs"].values():
+        b0, i0 = c["box"][0], c["image"][0]
+        rows.append([c["label"], f"{b0['f1']:.3f}", f"{c['best_f1']['f1']:.3f}", f"{c['best_f1']['threshold']:.2f}",
+                     pct(i0["detection_rate"]), pct(i0["false_alarm_rate"])])
+    return table(["Configuration", "F1 at conf 0.25", "Best F1 over thresholds", "at conf",
+                  f"Image detection rate ({d['n_positive_images']:,} images with fire or smoke)",
+                  f"Image false-alarm rate ({d['n_negative_images']:,} images without)"], rows)
+
+
 TABLES = {"latency": latency, "cpp_stages": cpp_stages, "python_stages": python_stages,
           "preprocessing": preprocessing, "trtexec": trtexec, "onnx": onnx, "preprocess_check": preprocess_check,
           "fidelity": fidelity, "cpp_test": cpp_test, "accuracy": accuracy, "detectors": detectors,
-          "training": training, "sahi": sahi}
+          "training": training, "sahi": sahi, "bootstrap": bootstrap, "operating_points": operating_points}
 
 
 def main():
