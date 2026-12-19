@@ -22,6 +22,7 @@
 
 #include <nlohmann/json.hpp>
 #include <opencv2/core.hpp>
+#include <opencv2/highgui.hpp>
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>
 #include <opencv2/videoio.hpp>
@@ -44,19 +45,25 @@ struct Args {
     std::string source, out, engine_a, engine_b, precision, preprocess = "gpu", json, dump;
     int warmup = 50, min_frames = 500, max_frames = 0;
     float conf = 0.25f;
+    bool show = false;
 };
 
 void usage() {
     std::cerr << "usage: fire_trt --source <video|image dir> --engine-a <a.engine> --engine-b <b.engine>\n"
                  "                --precision <fp32|fp16|int8> [--out annotated.mp4] [--json latency.json]\n"
                  "                [--dump detections.jsonl] [--preprocess gpu|cpu] [--warmup 50]\n"
-                 "                [--min-frames 500] [--max-frames N] [--conf 0.25]\n";
+                 "                [--min-frames 500] [--max-frames N] [--conf 0.25] [--show]\n"
+                 "--show plays a video in a window at its own frame rate (q or Esc quits) and does not replay it\n";
 }
 
 Args parse_args(int argc, char** argv) {
     Args a;
     for (int i = 1; i < argc; ++i) {
         const std::string k = argv[i];
+        if (k == "--show") {
+            a.show = true;
+            continue;
+        }
         if (i + 1 >= argc) throw std::runtime_error("missing value for " + k);
         const std::string v = argv[++i];
         if (k == "--source") a.source = v;
@@ -76,6 +83,7 @@ Args parse_args(int argc, char** argv) {
     if (a.source.empty() || a.engine_a.empty() || a.engine_b.empty() || a.precision.empty())
         throw std::runtime_error("--source, --engine-a, --engine-b and --precision are required");
     if (a.preprocess != "gpu" && a.preprocess != "cpu") throw std::runtime_error("--preprocess must be gpu or cpu");
+    if (a.show) a.min_frames = 0;  // one pass only
     return a;
 }
 
@@ -274,6 +282,8 @@ int main(int argc, char** argv) {
         std::string name;
         int frame_idx = 0, measured = 0, src_w = 0, src_h = 0;
         bool first_pass = true;
+        auto next_show = Clock::now();
+        const std::string window = "fire_trt - TensorRT " + upper + " (q to quit)";
         for (;;) {
             if (args.max_frames > 0 && frame_idx >= args.max_frames) break;
             const auto td0 = Clock::now();
@@ -362,7 +372,7 @@ int main(int argc, char** argv) {
                     if (!name.empty()) j["file"] = name;
                     dump << j.dump() << "\n";
                 }
-                if (!args.out.empty() && src.is_video()) {
+                if ((!args.out.empty() || args.show) && src.is_video()) {
                     recent.push_back(e2e);
                     if (recent.size() > 30) recent.erase(recent.begin());
                     const double med = percentile(recent, 50.0);
@@ -371,12 +381,25 @@ int main(int argc, char** argv) {
                                   1000.0 / med);
                     cv::Mat vis = frame.clone();
                     draw(vis, fused, meta_a, smoke_id, label);
-                    if (!writer.isOpened()) {
-                        const double fps = src.fps() > 0 ? src.fps() : 30.0;
-                        if (!writer.open(args.out, cv::VideoWriter::fourcc('m', 'p', '4', 'v'), fps, vis.size()))
+                    const double fps = src.fps() > 0 ? src.fps() : 30.0;
+                    if (!args.out.empty()) {
+                        if (!writer.isOpened() &&
+                            !writer.open(args.out, cv::VideoWriter::fourcc('m', 'p', '4', 'v'), fps, vis.size()))
                             throw std::runtime_error("cannot write " + args.out);
+                        writer.write(vis);
                     }
-                    writer.write(vis);
+                    if (args.show) {
+                        // hold each frame until its time at the source frame rate
+                        next_show += std::chrono::microseconds(static_cast<long long>(1e6 / fps));
+                        cv::imshow(window, vis);
+                        const auto now = Clock::now();
+                        const int wait = now < next_show
+                            ? std::max(1, static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(next_show - now).count()))
+                            : 1;
+                        if (now > next_show) next_show = now;
+                        const int key = cv::waitKey(wait);
+                        if (key == 'q' || key == 27) break;
+                    }
                 }
             }
             ++frame_idx;

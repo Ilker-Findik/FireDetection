@@ -44,7 +44,7 @@ if(BUILD_TRT)
   enable_language(CUDA)
   set(CMAKE_CUDA_STANDARD 17)
   find_package(CUDAToolkit REQUIRED)
-  find_package(OpenCV REQUIRED COMPONENTS core imgproc imgcodecs videoio)
+  find_package(OpenCV REQUIRED COMPONENTS core imgproc imgcodecs videoio highgui)
 
   set(TENSORRT_ROOT "$ENV{TENSORRT_ROOT}" CACHE PATH "TensorRT directory (include/, lib/)")
   find_path(TENSORRT_INCLUDE_DIR NvInfer.h HINTS ${TENSORRT_ROOT}/include REQUIRED)
