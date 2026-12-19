@@ -1,5 +1,7 @@
 // Compares the CUDA letterbox kernel with the OpenCV CPU path, value for value.
 // usage: test_preprocess [image_dir [max_images]]
+//        test_preprocess --dump <out_dir> <image>...   writes <stem>_<size>.bin (float32 CHW, GPU path)
+//        for scripts/check_preprocess.py, which compares them with the Ultralytics input tensor
 
 #include <cuda_runtime_api.h>
 
@@ -8,6 +10,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <random>
 #include <string>
 #include <utility>
@@ -29,13 +32,10 @@ struct Totals {
     float max_diff = 0.f;
 };
 
-void compare(const cv::Mat& img, int size, const std::string& label, Totals& t) {
-    fire::CpuPreprocessor cpu(size, size);
+fire::Letterbox run_gpu(const cv::Mat& img, int size, std::vector<float>& out) {
     fire::GpuPreprocessor gpu(size, size);
     const size_t n = static_cast<size_t>(3) * size * size;
-    std::vector<float> ref(n), got(n);
-    const fire::Letterbox lb_cpu = cpu.run(img, ref.data());
-
+    out.resize(n);
     cudaStream_t stream;
     CUDA_CHECK(cudaStreamCreate(&stream));
     unsigned char* d_img = nullptr;
@@ -46,10 +46,19 @@ void compare(const cv::Mat& img, int size, const std::string& label, Totals& t) 
     CUDA_CHECK(cudaMemcpy(d_img, img.data, bytes, cudaMemcpyHostToDevice));
     const fire::Letterbox lb_gpu = gpu.run(d_img, img.cols, img.rows, img.step, d_out, stream);
     CUDA_CHECK(cudaStreamSynchronize(stream));
-    CUDA_CHECK(cudaMemcpy(got.data(), d_out, n * sizeof(float), cudaMemcpyDeviceToHost));
+    CUDA_CHECK(cudaMemcpy(out.data(), d_out, n * sizeof(float), cudaMemcpyDeviceToHost));
     cudaFree(d_img);
     cudaFree(d_out);
     cudaStreamDestroy(stream);
+    return lb_gpu;
+}
+
+void compare(const cv::Mat& img, int size, const std::string& label, Totals& t) {
+    fire::CpuPreprocessor cpu(size, size);
+    const size_t n = static_cast<size_t>(3) * size * size;
+    std::vector<float> ref(n), got;
+    const fire::Letterbox lb_cpu = cpu.run(img, ref.data());
+    const fire::Letterbox lb_gpu = run_gpu(img, size, got);
 
     long long bad = 0;
     float worst = 0.f;
@@ -74,8 +83,28 @@ void compare(const cv::Mat& img, int size, const std::string& label, Totals& t) 
 
 }  // namespace
 
+int dump(int argc, char** argv) {
+    const fs::path out_dir = argv[2];
+    fs::create_directories(out_dir);
+    std::vector<float> buf;
+    for (int i = 3; i < argc; ++i) {
+        const cv::Mat img = cv::imread(argv[i], cv::IMREAD_COLOR);
+        if (img.empty()) throw std::runtime_error(std::string("cannot read ") + argv[i]);
+        for (int s : {640, 416}) {
+            run_gpu(img, s, buf);
+            const fs::path f = out_dir / (fs::path(argv[i]).stem().string() + "_" + std::to_string(s) + ".bin");
+            std::ofstream os(f, std::ios::binary);
+            os.write(reinterpret_cast<const char*>(buf.data()), static_cast<std::streamsize>(buf.size() * sizeof(float)));
+            if (!os) throw std::runtime_error("cannot write " + f.string());
+        }
+    }
+    std::printf("wrote %d images x 2 sizes to %s\n", argc - 3, out_dir.string().c_str());
+    return 0;
+}
+
 int main(int argc, char** argv) {
     try {
+        if (argc > 2 && std::string(argv[1]) == "--dump") return dump(argc, argv);
         Totals t;
         std::mt19937 rng(0);
         std::vector<std::pair<int, int>> sizes = {{1920, 1080}, {1280, 720}, {640, 480}, {3840, 2160}, {854, 480},

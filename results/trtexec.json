@@ -1,0 +1,84 @@
+{
+  "timing_flags": [
+    "--warmUp=2000",
+    "--duration=20"
+  ],
+  "engines": {
+    "detector_a_640_fp32.engine": {
+      "onnx": "detector_a_640.onnx",
+      "onnx_sha256": "b30a486a66d3ca291ba7fd38598c27e866c09a88497d44cd82176006a2a7049a",
+      "precision": "fp32",
+      "engine_mb": 11.46,
+      "gpu_compute_ms": {
+        "min": 3.07227,
+        "max": 16.7676,
+        "mean": 3.60729,
+        "median": 3.57739,
+        "p90": 3.83057,
+        "p95": 3.94434,
+        "p99": 4.4375
+      },
+      "build_s": 101.073,
+      "trtexec_wall_s": 128.9,
+      "tensorrt": "10.16.1",
+      "command": "trtexec.exe --onnx=models\\detector_a_640.onnx --saveEngine=models\\detector_a_640_fp32.engine --warmUp=2000 --duration=20"
+    },
+    "detector_a_640_fp16.engine": {
+      "onnx": "detector_a_640.onnx",
+      "onnx_sha256": "b30a486a66d3ca291ba7fd38598c27e866c09a88497d44cd82176006a2a7049a",
+      "precision": "fp16",
+      "engine_mb": 8.34,
+      "gpu_compute_ms": {
+        "min": 2.45117,
+        "max": 8.6709,
+        "mean": 2.81719,
+        "median": 2.78455,
+        "p90": 2.96338,
+        "p95": 3.11914,
+        "p99": 3.71094
+      },
+      "build_s": 284.852,
+      "trtexec_wall_s": 310.5,
+      "tensorrt": "10.16.1",
+      "command": "trtexec.exe --onnx=models\\detector_a_640.onnx --saveEngine=models\\detector_a_640_fp16.engine --warmUp=2000 --duration=20 --fp16"
+    },
+    "detector_b_416_fp32.engine": {
+      "onnx": "detector_b_416.onnx",
+      "onnx_sha256": "79b18dbd56498ea04458887aff202834e805c125efca9fe2806eaeabd81743b9",
+      "precision": "fp32",
+      "engine_mb": 13.63,
+      "gpu_compute_ms": {
+        "min": 4.55078,
+        "max": 8.44727,
+        "mean": 5.13517,
+        "median": 5.08203,
+        "p90": 5.36719,
+        "p95": 5.5752,
+        "p99": 6.58398
+      },
+      "build_s": 93.8818,
+      "trtexec_wall_s": 118.9,
+      "tensorrt": "10.16.1",
+      "command": "trtexec.exe --onnx=models\\detector_b_416.onnx --saveEngine=models\\detector_b_416_fp32.engine --warmUp=2000 --duration=20"
+    },
+    "detector_b_416_fp16.engine": {
+      "onnx": "detector_b_416.onnx",
+      "onnx_sha256": "79b18dbd56498ea04458887aff202834e805c125efca9fe2806eaeabd81743b9",
+      "precision": "fp16",
+      "engine_mb": 9.45,
+      "gpu_compute_ms": {
+        "min": 3.92773,
+        "max": 14.8745,
+        "mean": 4.436,
+        "median": 4.36523,
+        "p90": 4.63037,
+        "p95": 4.81836,
+        "p99": 6.30664
+      },
+      "build_s": 297.19,
+      "trtexec_wall_s": 322.8,
+      "tensorrt": "10.16.1",
+      "command": "trtexec.exe --onnx=models\\detector_b_416.onnx --saveEngine=models\\detector_b_416_fp16.engine --warmUp=2000 --duration=20 --fp16"
+    }
+  }
+}

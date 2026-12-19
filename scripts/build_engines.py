@@ -56,7 +56,8 @@ def main():
     ap.add_argument("--onnx", nargs="+", default=[str(ROOT / "models/detector_a_640.onnx"),
                                                    str(ROOT / "models/detector_b_416.onnx")])
     ap.add_argument("--precisions", nargs="+", default=["fp32", "fp16"], choices=["fp32", "fp16", "int8"])
-    ap.add_argument("--calib", default="", help="INT8 calibration cache (from scripts/calibrate_int8.py)")
+    ap.add_argument("--calib-dir", default="", help="folder with <onnx stem>_int8.cache files from "
+                    "scripts/calibrate_int8.py (default: next to the ONNX file)")
     ap.add_argument("--out-dir", default=str(ROOT / "models"))
     ap.add_argument("--json", default=str(ROOT / "results/trtexec.json"))
     args = ap.parse_args()
@@ -78,9 +79,10 @@ def main():
             if prec == "fp16":
                 cmd.append("--fp16")
             elif prec == "int8":
-                if not args.calib:
-                    raise SystemExit("int8 needs --calib")
-                cmd += ["--int8", "--fp16", f"--calib={args.calib}"]
+                cache = Path(args.calib_dir or onnx_path.parent) / f"{onnx_path.stem}_int8.cache"
+                if not cache.exists():
+                    raise SystemExit(f"{cache} not found: run scripts/calibrate_int8.py first")
+                cmd += ["--int8", "--fp16", f"--calib={cache}"]
             print(" ".join(cmd), flush=True)
             t0 = time.time()
             run = subprocess.run(cmd, capture_output=True, text=True)
