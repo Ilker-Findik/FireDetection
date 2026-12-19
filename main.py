@@ -16,7 +16,7 @@ def nms_single_class(boxes, scores, iou_threshold=0.45):
     y2 = boxes[:, 3]
 
     areas = np.maximum(0.0, x2 - x1) * np.maximum(0.0, y2 - y1)
-    order = scores.argsort()[::-1]
+    order = np.argsort(-scores, kind="stable")  # stable: ties keep input order, same as the C++ port
     keep = []
 
     while order.size > 0:
@@ -74,7 +74,7 @@ def containment_suppression(boxes, scores, classes, model_ids, ioa_thr=0.75, sco
     classes = np.asarray(classes, dtype=np.int32)
     model_ids = np.asarray(model_ids, dtype=np.int32)
 
-    order = np.argsort(scores)[::-1]
+    order = np.argsort(-scores, kind="stable")
     keep = []
 
     for idx in order:
@@ -126,7 +126,7 @@ def containment_suppression(boxes, scores, classes, model_ids, ioa_thr=0.75, sco
     return boxes[keep], scores[keep], classes[keep], model_ids[keep]
 
 def filter_oversized_smoke(boxes, scores, classes, model_ids, frame_shape,
-                           smoke_class_id=1, max_area_ratio=0.80, min_score_to_keep=0.70):
+                           smoke_class_id, max_area_ratio=0.80, min_score_to_keep=0.70):
     """Tüm frame'i kaplayan düşük güvenli smoke box'larını temizle."""
     if len(boxes) == 0:
         return boxes, scores, classes, model_ids
@@ -201,7 +201,7 @@ def fuse_detections(boxes, scores, classes, model_ids, frame_shape, smoke_class_
 
     # 4) Fire ve smoke aynı bölgeyi kaplıyorsa tek kazanan kalsın
     #    Öncelik: yüksek confidence; eşitse small-model (0) tercih edilir.
-    order = np.argsort(scores_sel)[::-1]
+    order = np.argsort(-scores_sel, kind="stable")
     final_keep = []
 
     for idx in order:
