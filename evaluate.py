@@ -101,10 +101,16 @@ def summarize(totals, names):
     return out
 
 
-def pipeline_metrics(model_a, model_b, images, labels_dir, conf, device):
+def predict(model, frame, size, conf, device):
+    r = model.predict(frame, imgsz=size, conf=conf, verbose=False, device=device, rect=False)[0]
+    return r.boxes.xyxy.cpu().numpy(), r.boxes.conf.cpu().numpy(), r.boxes.cls.cpu().numpy().astype(int)
+
+
+def pipeline_metrics(model_a, model_b, images, labels_dir, conf, device, singles=()):
+    """singles: extra (name, model, imgsz) detectors scored on their own, for comparison"""
     names = model_a.names
     smoke_id = next(k for k, v in names.items() if v == "smoke")
-    configs = ["detector A", "detector B", "fused", "fused, no smoke filter"]
+    configs = ["detector A", "detector B", "fused", "fused, no smoke filter"] + [n for n, _, _ in singles]
     totals = {c: {k: [0, 0, 0] for k in names} for c in configs}
     for img_path in images:
         frame = cv2.imread(str(img_path))
@@ -113,12 +119,7 @@ def pipeline_metrics(model_a, model_b, images, labels_dir, conf, device):
         h, w = frame.shape[:2]
         gt_boxes, gt_cls = read_labels(labels_dir / f"{img_path.stem}.txt", w, h)
 
-        per_model = []
-        for model, size in ((model_a, 640), (model_b, 416)):
-            r = model.predict(frame, imgsz=size, conf=conf, verbose=False, device=device,
-                              rect=False)[0]
-            per_model.append((r.boxes.xyxy.cpu().numpy(), r.boxes.conf.cpu().numpy(),
-                              r.boxes.cls.cpu().numpy().astype(int)))
+        per_model = [predict(model_a, frame, 640, conf, device), predict(model_b, frame, 416, conf, device)]
 
         outputs = {"detector A": per_model[0], "detector B": per_model[1]}
         boxes = np.concatenate([p[0] for p in per_model])
@@ -132,6 +133,8 @@ def pipeline_metrics(model_a, model_b, images, labels_dir, conf, device):
                                                 frame.shape, smoke_class_id=sid)
             else:
                 outputs[name] = (np.zeros((0, 4)), np.zeros(0), np.zeros(0, int))
+        for name, model, size in singles:
+            outputs[name] = predict(model, frame, size, conf, device)
 
         for name, (b, s, c) in outputs.items():
             add_counts(totals[name], b, s, c, gt_boxes, gt_cls)
@@ -176,8 +179,14 @@ def main():
         print(name, out["detectors"][name])
 
     images = sorted((root / "data" / args.split / "images").glob("*.jpg"))
+    singles = [("detector B, 640 px", model_b, 640)]
+    if args.baseline and Path(args.baseline).exists():
+        baseline = YOLO(args.baseline)
+        if baseline.names != model_a.names:
+            raise ValueError(f"class order differs: baseline {baseline.names}, A {model_a.names}")
+        singles.append(("YOLOv12n baseline, 640 px", baseline, 640))
     out["pipeline"] = pipeline_metrics(model_a, model_b, images, root / "data" / args.split / "labels",
-                                       args.conf, args.device)
+                                       args.conf, args.device, singles)
     out["n_images"] = len(images)
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out).write_text(json.dumps(out, indent=2))
