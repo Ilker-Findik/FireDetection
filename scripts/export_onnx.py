@@ -97,13 +97,19 @@ def main():
     ap.add_argument("--images", required=True, help="image directory for the ONNX Runtime vs PyTorch check")
     ap.add_argument("--n", type=int, default=50, help="number of images (every k-th, sorted)")
     ap.add_argument("--json", default=str(ROOT / "results/onnx_check.json"))
+    ap.add_argument("--only", nargs="+", default=["detector_a", "detector_b"], choices=["detector_a", "detector_b"])
     args = ap.parse_args()
 
     files = sorted(Path(args.images).glob("*.jpg"))
     images = files[:: max(1, len(files) // args.n)][: args.n]
-    report = {"env": {"ultralytics": ultralytics.__version__, "torch": torch.__version__, "onnx": onnx.__version__,
-                      "onnxruntime": ort.__version__, "device": "cpu", "precision": "FP32"}, "models": {}}
+    report = {"models": {}}
+    if Path(args.json).exists():  # keep the entry of a model exported earlier
+        report = json.loads(Path(args.json).read_text())
+    report["env"] = {"ultralytics": ultralytics.__version__, "torch": torch.__version__, "onnx": onnx.__version__,
+                     "onnxruntime": ort.__version__, "device": "cpu", "precision": "FP32"}
     for key, pt, size in (("detector_a", args.model_a, args.size_a), ("detector_b", args.model_b, args.size_b)):
+        if key not in args.only:
+            continue
         out = Path(args.out_dir) / f"{key}_{size}.onnx"
         model = export_one(pt, size, out)
         info = onnx_info(out)

@@ -76,11 +76,36 @@ def detector_metrics(weights, imgsz, data_yaml, split, device):
             "mAP50": float(m.box.map50), "mAP50-95": float(m.box.map)}
 
 
+def add_counts(totals, boxes, scores, classes, gt_boxes, gt_cls):
+    """Add one image's per-class (tp, fp, fn) to totals, a {class id: [tp, fp, fn]} dict."""
+    b = np.asarray(boxes, np.float32).reshape(-1, 4)
+    s = np.asarray(scores, np.float32).reshape(-1)
+    c = np.asarray(classes).reshape(-1).astype(int)
+    for k, t in totals.items():
+        tp, fp, fn = count_matches(b[c == k], s[c == k], gt_boxes[gt_cls == k])
+        t[0] += tp
+        t[1] += fp
+        t[2] += fn
+
+
+def summarize(totals, names):
+    """Precision, recall and F1 per class and over all classes (summed counts)."""
+    def prf(tp, fp, fn):
+        p = tp / (tp + fp) if tp + fp else 0.0
+        r = tp / (tp + fn) if tp + fn else 0.0
+        f1 = 2 * p * r / (p + r) if p + r else 0.0
+        return {"precision": p, "recall": r, "f1": f1, "tp": tp, "fp": fp, "fn": fn}
+
+    out = {names[k]: prf(*t) for k, t in totals.items()}
+    out["all"] = prf(*(sum(t[i] for t in totals.values()) for i in range(3)))
+    return out
+
+
 def pipeline_metrics(model_a, model_b, images, labels_dir, conf, device):
-    classes = model_a.names
-    smoke_id = next(k for k, v in classes.items() if v == "smoke")
+    names = model_a.names
+    smoke_id = next(k for k, v in names.items() if v == "smoke")
     configs = ["detector A", "detector B", "fused", "fused, no smoke filter"]
-    totals = {c: {k: [0, 0, 0] for k in classes} for c in configs}
+    totals = {c: {k: [0, 0, 0] for k in names} for c in configs}
     for img_path in images:
         frame = cv2.imread(str(img_path))
         if frame is None:
@@ -98,41 +123,29 @@ def pipeline_metrics(model_a, model_b, images, labels_dir, conf, device):
         outputs = {"detector A": per_model[0], "detector B": per_model[1]}
         boxes = np.concatenate([p[0] for p in per_model])
         scores = np.concatenate([p[1] for p in per_model])
-        classes = np.concatenate([p[2] for p in per_model])
+        det_cls = np.concatenate([p[2] for p in per_model])
         ids = np.concatenate([np.full(len(p[0]), i) for i, p in enumerate(per_model)])
         # smoke id -1 matches no class, which switches the oversized smoke filter off
         for name, sid in (("fused", smoke_id), ("fused, no smoke filter", -1)):
             if len(boxes):
-                outputs[name] = fuse_detections(list(boxes), list(scores), list(classes), list(ids),
+                outputs[name] = fuse_detections(list(boxes), list(scores), list(det_cls), list(ids),
                                                 frame.shape, smoke_class_id=sid)
             else:
                 outputs[name] = (np.zeros((0, 4)), np.zeros(0), np.zeros(0, int))
 
         for name, (b, s, c) in outputs.items():
-            b, s, c = np.asarray(b).reshape(-1, 4), np.asarray(s), np.asarray(c)
-            for k in classes:
-                tp, fp, fn = count_matches(b[c == k], s[c == k], gt_boxes[gt_cls == k])
-                t = totals[name][k]
-                t[0] += tp; t[1] += fp; t[2] += fn
+            add_counts(totals[name], b, s, c, gt_boxes, gt_cls)
 
-    result = {}
-    for name, per_class in totals.items():
-        result[name] = {}
-        for k, (tp, fp, fn) in per_class.items():
-            p = tp / (tp + fp) if tp + fp else 0.0
-            r = tp / (tp + fn) if tp + fn else 0.0
-            f1 = 2 * p * r / (p + r) if p + r else 0.0
-            result[name][classes[k]] = {"precision": p, "recall": r, "f1": f1, "tp": tp, "fp": fp, "fn": fn}
-    return result
+    return {name: summarize(t, names) for name, t in totals.items()}
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data-root", required=True, help="folder that contains data/{val,test}/{images,labels}")
     ap.add_argument("--split", default="test")
-    ap.add_argument("--model-a", default="yolo26v2.pt")
-    ap.add_argument("--model-b", default="p2yolo12.pt")
-    ap.add_argument("--baseline", default="kaggleFirev2.pt", help="plain YOLOv12n, optional")
+    ap.add_argument("--model-a", default="models/detector_a_yolo26n.pt")
+    ap.add_argument("--model-b", default="models/detector_b_yolo12n_p2.pt")
+    ap.add_argument("--baseline", default="models/baseline_yolo12n.pt", help="plain YOLOv12n, optional")
     ap.add_argument("--conf", type=float, default=0.25)
     ap.add_argument("--device", default="0" if torch.cuda.is_available() else "cpu")
     ap.add_argument("--out", default="results/eval_test.json")

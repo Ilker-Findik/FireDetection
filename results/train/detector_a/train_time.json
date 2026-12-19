@@ -1,0 +1,10 @@
+{
+  "run": "detector_a",
+  "wall_clock_s": 3608.0,
+  "epochs": 20,
+  "ultralytics": "8.4.249",
+  "torch": "2.11.0+cu128",
+  "cuda": "12.8",
+  "gpu": "NVIDIA GeForce RTX 3070 Ti Laptop GPU",
+  "python": "3.12.6"
+}

@@ -227,8 +227,8 @@ def fuse_detections(boxes, scores, classes, model_ids, frame_shape, smoke_class_
     final_keep = np.array(final_keep, dtype=np.int32)
     return boxes_sel[final_keep], scores_sel[final_keep], classes_sel[final_keep]
 
-def load_models(model_a='yolo26v2.mlpackage', model_b='p2yolo12.mlpackage'):
-    # İki model: yolo26 küçük alevler (640 px), p2yolo12 büyük alevler (416 px)
+def load_models(model_a='models/detector_a_yolo26n.pt', model_b='models/detector_b_yolo12n_p2.pt'):
+    # İki model: A = YOLO26n (640 px), B = YOLOv12n + P2 başlığı (416 px)
     a = YOLO(model_a, task='detect')
     b = YOLO(model_b, task='detect')
     # Kaggle D-Fire modellerinde 0 = smoke, 1 = fire; sıra modelden okunur, elle yazılmaz.
@@ -238,22 +238,32 @@ def load_models(model_a='yolo26v2.mlpackage', model_b='p2yolo12.mlpackage'):
     return a, b, a.names, smoke_id
 
 
-def detect(frame, model_a, model_b, smoke_id, conf=0.25):
-    all_boxes, all_scores, all_classes, all_model_ids = [], [], [], []
-    for model_id, (model, imgsz) in enumerate(((model_a, 640), (model_b, 416))):
+def run_detectors(frame, model_a, model_b, conf=0.25):
+    """Both detectors on one frame. Returns [(boxes, scores, classes)] for A, then B."""
+    per_model = []
+    for model, imgsz in ((model_a, 640), (model_b, 416)):
         # rect=False: square letterbox, the same input geometry as the fixed-size TensorRT engines
-        for result in model.predict(source=frame, imgsz=imgsz, conf=conf, verbose=False, rect=False):
-            if result.boxes is not None and len(result.boxes) > 0:
-                b = result.boxes.xyxy.cpu().numpy()
-                all_boxes.extend(b)
-                all_scores.extend(result.boxes.conf.cpu().numpy())
-                all_classes.extend(result.boxes.cls.cpu().numpy().astype(int))
-                all_model_ids.extend([model_id] * len(b))
+        r = model.predict(source=frame, imgsz=imgsz, conf=conf, verbose=False, rect=False)[0]
+        per_model.append((r.boxes.xyxy.cpu().numpy(), r.boxes.conf.cpu().numpy(),
+                          r.boxes.cls.cpu().numpy().astype(int)))
+    return per_model
 
+
+def fuse(per_model, frame_shape, smoke_id):
+    all_boxes, all_scores, all_classes, all_model_ids = [], [], [], []
+    for model_id, (b, s, c) in enumerate(per_model):
+        all_boxes.extend(b)
+        all_scores.extend(s)
+        all_classes.extend(c)
+        all_model_ids.extend([model_id] * len(b))
     if len(all_boxes) == 0:
         return np.zeros((0, 4)), np.zeros(0), np.zeros(0, dtype=int)
-    return fuse_detections(all_boxes, all_scores, all_classes, all_model_ids, frame.shape,
+    return fuse_detections(all_boxes, all_scores, all_classes, all_model_ids, frame_shape,
                            smoke_class_id=smoke_id, nms_iou=0.45, cross_class_iou=0.6)
+
+
+def detect(frame, model_a, model_b, smoke_id, conf=0.25):
+    return fuse(run_detectors(frame, model_a, model_b, conf), frame.shape, smoke_id)
 
 
 def draw(frame, boxes, scores, classes, names, smoke_id):
@@ -266,7 +276,8 @@ def draw(frame, boxes, scores, classes, names, smoke_id):
     return frame
 
 
-def run_detection(video_path, model_path='yolo26v2.mlpackage', large_model_path='p2yolo12.mlpackage'):
+def run_detection(video_path, model_path='models/detector_a_yolo26n.pt',
+                  large_model_path='models/detector_b_yolo12n_p2.pt'):
     model_a, model_b, names, smoke_id = load_models(model_path, large_model_path)
     cap = cv2.VideoCapture(video_path)
     while cap.isOpened():
@@ -286,8 +297,8 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(description="Fire and smoke detection with two YOLO detectors")
     parser.add_argument("--source", required=True, help="video file path or camera index")
-    parser.add_argument("--model-a", default="yolo26v2.mlpackage", help="detector A (640 px)")
-    parser.add_argument("--model-b", default="p2yolo12.mlpackage", help="detector B (416 px)")
+    parser.add_argument("--model-a", default="models/detector_a_yolo26n.pt", help="detector A (640 px)")
+    parser.add_argument("--model-b", default="models/detector_b_yolo12n_p2.pt", help="detector B (416 px)")
     args = parser.parse_args()
 
     source = int(args.source) if args.source.isdigit() else args.source

@@ -161,6 +161,23 @@ struct DeviceBuffer {
     }
 };
 
+// Adler-32 of the decoded frame (zlib.adler32 in Python), to check both pipelines saw the same pixels
+std::uint32_t adler32(const unsigned char* p, size_t n) {
+    std::uint32_t a = 1, b = 0;
+    while (n > 0) {
+        const size_t chunk = std::min<size_t>(n, 5552);
+        for (size_t i = 0; i < chunk; ++i) {
+            a += p[i];
+            b += a;
+        }
+        a %= 65521;
+        b %= 65521;
+        p += chunk;
+        n -= chunk;
+    }
+    return (b << 16) | a;
+}
+
 nlohmann::json dets_json(const std::vector<Detection>& dets) {
     nlohmann::json a = nlohmann::json::array();
     for (const auto& d : dets) a.push_back({d.x1, d.y1, d.x2, d.y2, d.score, d.cls});
@@ -339,7 +356,8 @@ int main(int argc, char** argv) {
 
             if (first_pass) {
                 if (dump.is_open()) {
-                    nlohmann::json j = {{"frame", frame_idx}, {"w", src_w}, {"h", src_h}, {"a", dets_json(dets_a)},
+                    nlohmann::json j = {{"frame", frame_idx}, {"w", src_w}, {"h", src_h},
+                                        {"adler32", adler32(frame.data, frame_bytes)}, {"a", dets_json(dets_a)},
                                         {"b", dets_json(dets_b)}, {"fused", dets_json(fused)}};
                     if (!name.empty()) j["file"] = name;
                     dump << j.dump() << "\n";
