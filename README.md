@@ -1,12 +1,12 @@
 # Fire and smoke detection on TensorRT
 
-**A two-detector YOLO pipeline for fire and smoke, ported from Python to a C++ TensorRT program with a CUDA preprocessing kernel. On a laptop RTX 3070 Ti it runs in 8.2 ms per frame instead of 48.7 ms, and FP16 changes 0.30% of its final detections. Every number on this page was measured on that machine and is generated from the files in [`results/`](results).**
-
-[Main result](#3-main-result-59x-faster-at-the-same-accuracy) · [Keeping the port faithful](#4-keeping-the-port-faithful) · [What did not work](#8-what-did-not-work) · [Build and run](#10-build-and-run) · [Reproduce](#11-reproducing-every-number)
-
 ![The C++ TensorRT FP16 pipeline on a wildfire video](assets/demo.gif)
 
 <sub>fire03.mp4 annotated by the C++ TensorRT FP16 pipeline. Red: fire, blue: smoke. The time in the corner comes from the run that also drew and encoded this video; the benchmark runs below measure the pipeline without drawing or encoding.</sub>
+
+**A two-detector YOLO pipeline for fire and smoke, ported from Python to a C++ TensorRT program with a CUDA preprocessing kernel. On a laptop RTX 3070 Ti it runs in 8.2 ms per frame instead of 48.7 ms, and FP16 changes 0.30% of its final detections. Every number on this page was measured on that machine and is generated from the files in [`results/`](results).**
+
+[Main result](#3-main-result-59x-faster-at-the-same-accuracy) · [Keeping the port faithful](#4-keeping-the-port-faithful) · [What did not work](#8-what-did-not-work) · [Build and run](#10-build-and-run) · [Reproduce](#11-reproducing-every-number)
 
 > [!NOTE]
 > This is an engineering port and a measurement study, not a new detector. The detectors are two small YOLO models retrained on the public split of a public dataset. The work is the C++ / TensorRT / CUDA inference path, the checks that it reproduces the Python pipeline, and a measured account of which design choices helped and which did not.
