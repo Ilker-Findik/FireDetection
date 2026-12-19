@@ -1,0 +1,38 @@
+{
+  "machine": {
+    "laptop": "Acer Nitro AN517-42",
+    "gpu": "NVIDIA GeForce RTX 3070 Ti Laptop GPU, 8 GB",
+    "gpu_driver": "621.47",
+    "gpu_driver_model": "WDDM",
+    "cpu": "AMD Ryzen 7 6800H",
+    "ram_gb": 31.2,
+    "os": "Windows 11 Home 10.0.26300",
+    "power": "on AC power, Windows power plan Balanced"
+  },
+  "cpp_toolchain": {
+    "cuda_toolkit": "12.9.1",
+    "tensorrt": "10.16.1.11",
+    "msvc": "Visual Studio 2022 Build Tools 17.14, toolset 14.44",
+    "cmake": "4.4.0",
+    "opencv": "4.12.0 (vcpkg), FFmpeg plugin opencv_videoio_ffmpeg4120_64.dll from opencv-python 4.12.0.88"
+  },
+  "python": {
+    "python": "3.12.6",
+    "torch": "2.11.0+cu128",
+    "ultralytics": "8.4.249",
+    "opencv-python": "4.12.0.88",
+    "onnx": "1.24.0",
+    "onnxruntime-gpu": "1.32.0"
+  },
+  "video": {
+    "file": "fire03.mp4 (not in the repository)",
+    "size": "1280x720",
+    "frames_decoded": 3268,
+    "warmup_frames": 50,
+    "measured_frames": 3218
+  },
+  "notes": [
+    "FP32 means TF32 allowed for convolutions, the default of both PyTorch (cudnn.allow_tf32) and trtexec.",
+    "No other GPU work ran during the timing runs; GPU temperature and clocks before each run are in the runner log."
+  ]
+}

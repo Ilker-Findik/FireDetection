@@ -5,6 +5,10 @@ in host memory (both detectors, NMS, fusion), with torch.cuda.synchronize() befo
 stops. Decoding is timed separately. 50 warmup frames, then at least 500 measured frames; a
 short video is replayed, and the detection dump keeps the first pass only.
 
+The breakdown splits the same time into the two predict calls, using the per-stage times Ultralytics
+records itself (Results.speed, synchronized on the GPU), and the fusion; "predict_other" is the rest
+of the two predict calls (source setup, Results objects).
+
     python scripts/bench_python.py --source demo.mp4 --json results/latency_python.json
 """
 
@@ -54,6 +58,8 @@ def main():
         raise SystemExit(f"cannot open {args.source}")
     dump = open(args.dump, "w") if args.dump else None
     t_decode, t_e2e = [], []
+    parts = {k: [] for k in ("a_preprocess", "a_inference", "a_postprocess",
+                             "b_preprocess", "b_inference", "b_postprocess", "predict_other", "fusion")}
     frame_idx, first_pass, size = 0, True, None
     while True:
         td0 = time.perf_counter()
@@ -70,6 +76,7 @@ def main():
 
         t0 = time.perf_counter()
         per_model = run_detectors(frame, model_a, model_b, args.conf)
+        tm = time.perf_counter()
         boxes, scores, classes = fuse(per_model, frame.shape, smoke_id)
         torch.cuda.synchronize()
         t1 = time.perf_counter()
@@ -77,6 +84,15 @@ def main():
         if frame_idx >= args.warmup:
             t_decode.append((td1 - td0) * 1e3)
             t_e2e.append((t1 - t0) * 1e3)
+            speeds = {}
+            for key, model in (("a", model_a), ("b", model_b)):
+                sp = model.predictor.results[0].speed
+                for stage in ("preprocess", "inference", "postprocess"):
+                    speeds[f"{key}_{stage}"] = sp[stage]
+            for k, v in speeds.items():
+                parts[k].append(v)
+            parts["predict_other"].append((tm - t0) * 1e3 - sum(speeds.values()))
+            parts["fusion"].append((t1 - tm) * 1e3)
         if first_pass and dump:
             dump.write(json.dumps({"frame": frame_idx, "w": size[0], "h": size[1],
                                    "adler32": zlib.adler32(np.ascontiguousarray(frame).tobytes()),
@@ -87,6 +103,7 @@ def main():
         dump.close()
 
     s = {"decode": stats(t_decode), "end_to_end": stats(t_e2e)}
+    breakdown = {k: stats(v) for k, v in parts.items()}
     print(f"{frame_idx} frames, {args.warmup} warmup, {len(t_e2e)} measured, {size[0]}x{size[1]}")
     for k, v in s.items():
         print(f"{k:12s} median {v['median_ms']:.3f} ms  p99 {v['p99_ms']:.3f} ms  mean {v['mean_ms']:.3f} ms")
@@ -102,6 +119,7 @@ def main():
             "conf": args.conf,
             "models": {"a": Path(args.model_a).name, "b": Path(args.model_b).name},
             "stages_ms": s,
+            "breakdown_ms": breakdown,
             "timing": "end_to_end: frame in host memory to fused detections in host memory, excluding decode, "
                       "drawing and encoding; time.perf_counter with torch.cuda.synchronize",
             "env": {"gpu": torch.cuda.get_device_name(0), "torch": torch.__version__, "cuda": torch.version.cuda,

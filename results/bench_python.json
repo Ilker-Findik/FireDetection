@@ -1,0 +1,82 @@
+{
+  "pipeline": "python_pytorch",
+  "precision": "fp32",
+  "source": "fire03.mp4",
+  "frame_size": [
+    1280,
+    720
+  ],
+  "frames_total": 3268,
+  "warmup": 50,
+  "frames_measured": 3218,
+  "conf": 0.25,
+  "models": {
+    "a": "detector_a_yolo26n.pt",
+    "b": "detector_b_yolo12n_p2.pt"
+  },
+  "stages_ms": {
+    "decode": {
+      "median_ms": 1.4908999437466264,
+      "p99_ms": 1.8556520238053051,
+      "mean_ms": 1.5105910498951027
+    },
+    "end_to_end": {
+      "median_ms": 48.74125000787899,
+      "p99_ms": 58.09948698268271,
+      "mean_ms": 49.20609981476979
+    }
+  },
+  "breakdown_ms": {
+    "a_preprocess": {
+      "median_ms": 1.343499985523522,
+      "p99_ms": 2.0370580279268324,
+      "mean_ms": 1.40563819279305
+    },
+    "a_inference": {
+      "median_ms": 16.96225005434826,
+      "p99_ms": 20.350356912240386,
+      "mean_ms": 17.156257116818377
+    },
+    "a_postprocess": {
+      "median_ms": 1.5722500393167138,
+      "p99_ms": 2.2754280967637897,
+      "mean_ms": 1.6024279371401755
+    },
+    "b_preprocess": {
+      "median_ms": 0.8934999350458384,
+      "p99_ms": 1.2082130031194538,
+      "mean_ms": 0.9136542869541352
+    },
+    "b_inference": {
+      "median_ms": 24.39780009444803,
+      "p99_ms": 31.24469798407516,
+      "mean_ms": 24.618326445786494
+    },
+    "b_postprocess": {
+      "median_ms": 1.684650022070855,
+      "p99_ms": 2.33714408124797,
+      "mean_ms": 1.7056303904660977
+    },
+    "predict_other": {
+      "median_ms": 1.5053501119837165,
+      "p99_ms": 2.039445949485525,
+      "mean_ms": 1.5147667181532833
+    },
+    "fusion": {
+      "median_ms": 0.2838500076904893,
+      "p99_ms": 0.3910450672265141,
+      "mean_ms": 0.28939872665818134
+    }
+  },
+  "timing": "end_to_end: frame in host memory to fused detections in host memory, excluding decode, drawing and encoding; time.perf_counter with torch.cuda.synchronize",
+  "env": {
+    "gpu": "NVIDIA GeForce RTX 3070 Ti Laptop GPU",
+    "torch": "2.11.0+cu128",
+    "cuda": "12.8",
+    "cudnn": 91900,
+    "ultralytics": "8.4.249",
+    "opencv": "4.12.0",
+    "cudnn_allow_tf32": true,
+    "matmul_allow_tf32": false
+  }
+}

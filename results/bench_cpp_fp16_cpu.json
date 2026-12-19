@@ -1,0 +1,81 @@
+{
+  "conf": 0.25,
+  "engines": {
+    "a": {
+      "file": "detector_a_640_fp16.engine",
+      "io": "images 1x3x640x640 -> output0 1x6x8400",
+      "onnx": "detector_a_640.onnx"
+    },
+    "b": {
+      "file": "detector_b_416_fp16.engine",
+      "io": "images 1x3x416x416 -> output0 1x6x14365",
+      "onnx": "detector_b_416.onnx"
+    }
+  },
+  "env": {
+    "cuda_driver_api": 13050,
+    "cuda_runtime": 12090,
+    "gpu": "NVIDIA GeForce RTX 3070 Ti Laptop GPU",
+    "opencv": "4.12.0",
+    "tensorrt": 101601
+  },
+  "frame_size": [
+    1280,
+    720
+  ],
+  "frames_measured": 3218,
+  "frames_total": 3268,
+  "pipeline": "cpp_tensorrt",
+  "precision": "fp16",
+  "preprocess": "cpu",
+  "source": "fire03.mp4",
+  "stages_ms": {
+    "decode": {
+      "mean_ms": 1.1853039154754517,
+      "median_ms": 1.1689,
+      "p99_ms": 1.4601879999999998
+    },
+    "download": {
+      "mean_ms": 0.08484184460551232,
+      "median_ms": 0.08204799890518188,
+      "p99_ms": 0.1203568000346422
+    },
+    "end_to_end": {
+      "mean_ms": 10.844698912367932,
+      "median_ms": 10.5805,
+      "p99_ms": 16.024787999999994
+    },
+    "fusion": {
+      "mean_ms": 0.004814636420136724,
+      "median_ms": 0.0046,
+      "p99_ms": 0.0086
+    },
+    "infer_a": {
+      "mean_ms": 3.3014503022467148,
+      "median_ms": 3.185248017311096,
+      "p99_ms": 7.973053693771358
+    },
+    "infer_b": {
+      "mean_ms": 4.892158057691148,
+      "median_ms": 4.744735956192017,
+      "p99_ms": 7.451545596122739
+    },
+    "postprocess": {
+      "mean_ms": 0.09237569919204469,
+      "median_ms": 0.0906,
+      "p99_ms": 0.13842199999999977
+    },
+    "preprocess": {
+      "mean_ms": 1.830086513362337,
+      "median_ms": 1.8022,
+      "p99_ms": 2.4136449999999994
+    },
+    "upload": {
+      "mean_ms": 0.5668699769887812,
+      "median_ms": 0.5682400166988373,
+      "p99_ms": 0.5874825543165206
+    }
+  },
+  "timing": "end_to_end: frame in host memory to fused detections in host memory, excluding decode, drawing and encoding; GPU stages from cudaEvents on one stream, CPU stages from steady_clock",
+  "warmup": 50
+}
