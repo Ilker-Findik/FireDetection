@@ -3,7 +3,7 @@ import cv2
 import numpy as np
 
 def nms_single_class(boxes, scores, iou_threshold=0.45):
-    """Tek sınıf için klasik NMS uygula, seçilen index listesini döndür."""
+    """Classic NMS for one class; returns the indices of the kept boxes."""
     if len(boxes) == 0:
         return []
 
@@ -65,7 +65,7 @@ def box_area(box):
     return max(0.0, box[2] - box[0]) * max(0.0, box[3] - box[1])
 
 def containment_suppression(boxes, scores, classes, model_ids, ioa_thr=0.75, score_margin=0.03):
-    """Aynı sınıfta, daha iyi bir box'ın içinde kalan kutuları temizle (IoA tabanlı)."""
+    """Remove boxes that sit inside a better box of the same class (intersection over the smaller area)."""
     if len(boxes) == 0:
         return np.array([]), np.array([]), np.array([]), np.array([])
 
@@ -127,7 +127,7 @@ def containment_suppression(boxes, scores, classes, model_ids, ioa_thr=0.75, sco
 
 def filter_oversized_smoke(boxes, scores, classes, model_ids, frame_shape,
                            smoke_class_id, max_area_ratio=0.80, min_score_to_keep=0.70):
-    """Tüm frame'i kaplayan düşük güvenli smoke box'larını temizle."""
+    """Drop low-confidence smoke boxes that cover almost the whole frame."""
     if len(boxes) == 0:
         return boxes, scores, classes, model_ids
 
@@ -150,7 +150,7 @@ def filter_oversized_smoke(boxes, scores, classes, model_ids, frame_shape,
     return boxes[keep_indices], scores[keep_indices], classes[keep_indices], model_ids[keep_indices]
 
 def fuse_detections(boxes, scores, classes, model_ids, frame_shape, smoke_class_id, nms_iou=0.45, cross_class_iou=0.6):
-    """İki model çıktısını sınıf bazlı NMS ile birleştir, sonra fire/smoke çatışmasını çöz."""
+    """Merge the outputs of both models with class-wise NMS, then resolve fire/smoke conflicts."""
     if len(boxes) == 0:
         return np.array([]), np.array([]), np.array([])
 
@@ -161,7 +161,7 @@ def fuse_detections(boxes, scores, classes, model_ids, frame_shape, smoke_class_
 
     selected = []
 
-    # 1) Aynı sınıfta, iki modelden gelen üst üste kutuları azalt
+    # 1) Class-wise NMS over the boxes of both models
     for cls in np.unique(classes):
         idx = np.where(classes == cls)[0]
         if idx.size == 0:
@@ -175,7 +175,7 @@ def fuse_detections(boxes, scores, classes, model_ids, frame_shape, smoke_class_
 
     selected = np.array(selected, dtype=np.int32)
 
-    # 2) NMS'ten kaçan iç içe kutuları IoA ile temizle
+    # 2) Remove nested boxes that survived NMS (intersection over the smaller area)
     boxes_sel = boxes[selected]
     scores_sel = scores[selected]
     classes_sel = classes[selected]
@@ -187,7 +187,7 @@ def fuse_detections(boxes, scores, classes, model_ids, frame_shape, smoke_class_
         score_margin=0.03,
     )
 
-    # 3) Aşırı büyük ve düşük güvenli smoke kutularını temizle
+    # 3) Drop oversized, low-confidence smoke boxes
     boxes_sel, scores_sel, classes_sel, model_ids_sel = filter_oversized_smoke(
         boxes_sel, scores_sel, classes_sel, model_ids_sel,
         frame_shape=frame_shape,
@@ -199,8 +199,8 @@ def fuse_detections(boxes, scores, classes, model_ids, frame_shape, smoke_class_
     if len(boxes_sel) == 0:
         return np.array([]), np.array([]), np.array([])
 
-    # 4) Fire ve smoke aynı bölgeyi kaplıyorsa tek kazanan kalsın
-    #    Öncelik: yüksek confidence; eşitse small-model (0) tercih edilir.
+    # 4) When a fire box and a smoke box cover the same region, keep one of them:
+    #    the higher confidence wins; on a tie, the box of model 0 (detector A) is kept.
     order = np.argsort(-scores_sel, kind="stable")
     final_keep = []
 
@@ -228,12 +228,12 @@ def fuse_detections(boxes, scores, classes, model_ids, frame_shape, smoke_class_
     return boxes_sel[final_keep], scores_sel[final_keep], classes_sel[final_keep]
 
 def load_models(model_a='models/detector_a_yolo26n.pt', model_b='models/detector_b_yolo12n_p2.pt'):
-    # İki model: A = YOLO26n (640 px), B = YOLOv12n + P2 başlığı (416 px)
+    # Two models: A = YOLO26n (640 px), B = YOLOv12n with a P2 head (416 px)
     a = YOLO(model_a, task='detect')
     b = YOLO(model_b, task='detect')
-    # Kaggle D-Fire modellerinde 0 = smoke, 1 = fire; sıra modelden okunur, elle yazılmaz.
+    # In the Kaggle D-Fire models 0 = smoke and 1 = fire; the order is read from the model, never typed in.
     if b.names != a.names:
-        raise ValueError(f"Modellerin sınıf sırası farklı: {a.names} / {b.names}")
+        raise ValueError(f"The class order of the two models differs: {a.names} / {b.names}")
     smoke_id = next(k for k, v in a.names.items() if v == 'smoke')
     return a, b, a.names, smoke_id
 
@@ -269,7 +269,7 @@ def detect(frame, model_a, model_b, smoke_id, conf=0.25):
 def draw(frame, boxes, scores, classes, names, smoke_id):
     for box, score, cls in zip(boxes, scores, classes):
         x1, y1, x2, y2 = map(int, box)
-        color = (128, 0, 0) if cls == smoke_id else (0, 0, 255)  # Smoke: lacivert, Fire: kırmızı
+        color = (128, 0, 0) if cls == smoke_id else (0, 0, 255)  # smoke: navy, fire: red
         cv2.rectangle(frame, (x1, y1), (x2, y2), color, 3)
         cv2.putText(frame, f"{names[int(cls)]}: {score:.2f}", (x1, y1 - 10),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.7, color, 2)

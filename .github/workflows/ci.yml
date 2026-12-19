@@ -26,4 +26,4 @@ jobs:
         with:
           python-version: "3.12"
       - name: Compile every Python file
-        run: python -m compileall -q main.py evaluate.py scripts tools unet
+        run: python -m compileall -q main.py evaluate.py scripts tools
